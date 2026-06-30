@@ -20,6 +20,7 @@ import type {
   ClearedCommentsResult,
   HunkSessionCommandResult,
   HunkSessionServerMessage,
+  MarkReviewedResult,
   NavigatedSelectionResult,
   ReloadedSessionResult,
   RemovedCommentResult,
@@ -57,6 +58,8 @@ const SUPPORTED_SESSION_ACTIONS: SessionDaemonAction[] = [
   "comment-list",
   "comment-rm",
   "comment-clear",
+  "mark-reviewed",
+  "unmark-reviewed",
 ];
 
 export interface ServeSessionBrokerDaemonOptions {
@@ -367,6 +370,23 @@ export async function handleSessionApiRequest(state: HunkSessionBrokerState, req
               includeUser: input.includeUser,
             },
             timeoutMessage: "Timed out waiting for the session to clear the requested comments.",
+          }),
+        };
+        break;
+      case "mark-reviewed":
+      case "unmark-reviewed":
+        response = {
+          result: await state.dispatchCommand<MarkReviewedResult, "mark_reviewed">({
+            selector: input.selector,
+            command: "mark_reviewed",
+            input: {
+              ...input.selector,
+              filePath: input.filePath,
+              hunkIndex: input.hunkNumber !== undefined ? input.hunkNumber - 1 : undefined,
+              reviewed: input.action === "mark-reviewed",
+            },
+            timeoutMessage:
+              "Timed out waiting for the session to update reviewed state for the requested target.",
           }),
         };
         break;

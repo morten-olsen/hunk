@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import type { CliInput, DiffFile } from "../../core/types";
 import { hunkLineRange } from "../../core/liveComments";
-import { createHunkSessionBridge } from "../../hunk-session/bridge";
+import { createHunkSessionBridge, type HunkSessionBridgeHandlers } from "../../hunk-session/bridge";
 import type {
   HunkSessionBrokerClient,
   ReloadedSessionResult,
@@ -27,6 +27,7 @@ export function useHunkSessionBridge({
   selectedFile,
   selectedHunk,
   selectedHunkIndex,
+  setReviewed,
   showAgentNotes,
 }: {
   addLiveComment: ReviewController["addLiveComment"];
@@ -47,6 +48,7 @@ export function useHunkSessionBridge({
   selectedFile: DiffFile | undefined;
   selectedHunk: DiffFile["metadata"]["hunks"][number] | undefined;
   selectedHunkIndex: number;
+  setReviewed: HunkSessionBridgeHandlers["setReviewed"];
   showAgentNotes: boolean;
 }) {
   const bridge = useMemo(
@@ -59,6 +61,7 @@ export function useHunkSessionBridge({
         openAgentNotes,
         reloadSession: (nextInput, options) => reloadSession(nextInput, { ...options }),
         removeLiveComment,
+        setReviewed,
       }),
     [
       addLiveComment,
@@ -68,6 +71,7 @@ export function useHunkSessionBridge({
       openAgentNotes,
       reloadSession,
       removeLiveComment,
+      setReviewed,
     ],
   );
 

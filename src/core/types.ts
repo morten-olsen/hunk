@@ -286,6 +286,26 @@ export interface SessionCommentClearCommandInput {
   confirmed: boolean;
 }
 
+export interface SessionMarkReviewedCommandInput {
+  kind: "session";
+  action: "mark-reviewed";
+  output: SessionCommandOutput;
+  selector: SessionSelectorInput;
+  filePath: string;
+  /** 1-based hunk number; omit to mark every hunk in the file. */
+  hunkNumber?: number;
+}
+
+export interface SessionUnmarkReviewedCommandInput {
+  kind: "session";
+  action: "unmark-reviewed";
+  output: SessionCommandOutput;
+  selector: SessionSelectorInput;
+  filePath: string;
+  /** 1-based hunk number; omit to unmark every hunk in the file. */
+  hunkNumber?: number;
+}
+
 export type SessionCommandInput =
   | SessionListCommandInput
   | SessionGetCommandInput
@@ -296,7 +316,9 @@ export type SessionCommandInput =
   | SessionCommentApplyCommandInput
   | SessionCommentListCommandInput
   | SessionCommentRemoveCommandInput
-  | SessionCommentClearCommandInput;
+  | SessionCommentClearCommandInput
+  | SessionMarkReviewedCommandInput
+  | SessionUnmarkReviewedCommandInput;
 
 export interface VcsDiffCommandInput {
   kind: "vcs";

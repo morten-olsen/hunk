@@ -166,6 +166,28 @@ export interface ClearedCommentsResult {
   remainingUserNoteCount?: number;
 }
 
+export interface MarkReviewedToolInput extends SessionTargetInput {
+  filePath: string;
+  /** 0-based hunk index; omit for file-level mark. */
+  hunkIndex?: number;
+  /** True to mark reviewed, false to unmark. */
+  reviewed: boolean;
+}
+
+export interface MarkReviewedResult {
+  fileId: string;
+  filePath: string;
+  reviewed: boolean;
+  /** 0-based hunk indices that were affected by this call. */
+  hunkIndices: number[];
+  /** Total hunks marked reviewed in this file after the operation. */
+  fileReviewedHunkCount: number;
+  /** Total hunks in the file. */
+  fileHunkCount: number;
+  /** True iff every hunk in the file is now marked reviewed. */
+  fileFullyReviewed: boolean;
+}
+
 export interface ReloadedSessionResult {
   sessionId: string;
   inputKind: CliInput["kind"];
@@ -226,7 +248,8 @@ export type HunkSessionCommandResult =
   | NavigatedSelectionResult
   | RemovedCommentResult
   | ClearedCommentsResult
-  | ReloadedSessionResult;
+  | ReloadedSessionResult
+  | MarkReviewedResult;
 
 export type HunkSessionClientMessage = SessionClientMessage<
   HunkSessionInfo,
@@ -247,4 +270,5 @@ export type HunkSessionServerMessage =
   | SessionServerMessage<"navigate_to_hunk", NavigateToHunkToolInput>
   | SessionServerMessage<"reload_session", ReloadSessionToolInput>
   | SessionServerMessage<"remove_comment", RemoveCommentToolInput>
-  | SessionServerMessage<"clear_comments", ClearCommentsToolInput>;
+  | SessionServerMessage<"clear_comments", ClearCommentsToolInput>
+  | SessionServerMessage<"mark_reviewed", MarkReviewedToolInput>;

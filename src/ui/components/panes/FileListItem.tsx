@@ -1,6 +1,11 @@
 import { memo } from "react";
 import { fileRowId } from "../../lib/ids";
-import { sidebarEntryStats, type FileGroupEntry, type FileListEntry } from "../../lib/files";
+import {
+  sidebarEntryStats,
+  type FileGroupEntry,
+  type FileListEntry,
+  type SidebarReviewBadge,
+} from "../../lib/files";
 import { fitText, padText } from "../../lib/text";
 import type { AppTheme } from "../../themes";
 
@@ -55,6 +60,7 @@ export function FileGroupHeader({
 export const FileListItem = memo(function FileListItem({
   entry,
   paddingLeft = 1,
+  reviewBadge,
   selected,
   statsWidth,
   textWidth,
@@ -63,6 +69,7 @@ export const FileListItem = memo(function FileListItem({
 }: {
   entry: FileListEntry;
   paddingLeft?: number;
+  reviewBadge?: SidebarReviewBadge;
   selected: boolean;
   statsWidth: number;
   textWidth: number;
@@ -70,10 +77,14 @@ export const FileListItem = memo(function FileListItem({
   onSelectFile: (fileId: string) => void;
 }) {
   const rowBackground = selected ? theme.panelAlt : theme.panel;
-  const stats = sidebarEntryStats(entry);
+  const stats = sidebarEntryStats(entry, reviewBadge);
   const { icon, color } = getFileStateIcon(entry, theme);
   const iconWidth = icon ? 2 : 0; // icon + space
   const statsSectionWidth = statsWidth > 0 ? statsWidth + 1 : 0;
+  // Dim the file name when every hunk is marked reviewed so the sidebar reads "done" at a glance.
+  const fullyReviewed = reviewBadge !== undefined && reviewBadge.total > 0 &&
+    reviewBadge.reviewed >= reviewBadge.total;
+  const nameColor = fullyReviewed ? theme.muted : theme.text;
   const nameWidth = Math.max(1, textWidth - 1 - iconWidth - statsSectionWidth);
 
   return (
@@ -104,7 +115,7 @@ export const FileListItem = memo(function FileListItem({
         }}
       >
         {icon && <text fg={color}>{icon} </text>}
-        <text fg={theme.text}>{padText(fitText(entry.name, nameWidth), nameWidth)}</text>
+        <text fg={nameColor}>{padText(fitText(entry.name, nameWidth), nameWidth)}</text>
         {statsSectionWidth > 0 && (
           <box
             style={{
@@ -123,11 +134,13 @@ export const FileListItem = memo(function FileListItem({
                 {index > 0 && <text fg={selected ? theme.text : theme.muted}> </text>}
                 <text
                   fg={
-                    stat.kind === "agent-comment"
-                      ? theme.noteBorder
-                      : stat.kind === "addition"
-                        ? theme.badgeAdded
-                        : theme.badgeRemoved
+                    stat.kind === "reviewed"
+                      ? theme.fileNew
+                      : stat.kind === "agent-comment"
+                        ? theme.noteBorder
+                        : stat.kind === "addition"
+                          ? theme.badgeAdded
+                          : theme.badgeRemoved
                   }
                 >
                   {stat.text}

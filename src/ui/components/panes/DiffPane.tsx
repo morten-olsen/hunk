@@ -46,6 +46,7 @@ import {
   type FileSectionLayout,
 } from "../../lib/fileSectionLayout";
 import { diffHunkId, diffSectionId } from "../../lib/ids";
+import type { FileReviewProgress } from "../../lib/reviewProgress";
 import { findViewportCenteredHunkTarget } from "../../lib/viewportSelection";
 import { VIEWPORT_READ_COALESCE_MS } from "../../lib/viewportTiming";
 import {
@@ -169,14 +170,19 @@ function buildHighlightPrefetchFileIds({
 const EMPTY_EXPANDED_GAP_KEYS: ReadonlySet<string> = new Set();
 const EMPTY_EXPANDED_GAPS_BY_FILE_ID: Record<string, ReadonlySet<string>> = {};
 const EMPTY_SOURCE_STATUS_BY_FILE_ID: Record<string, FileSourceStatus> = {};
+const EMPTY_COLLAPSED_FILE_IDS: ReadonlySet<string> = new Set();
+const EMPTY_REVIEW_PROGRESS_BY_FILE_ID: Record<string, FileReviewProgress> = {};
 const NOOP_TOGGLE_GAP = () => {};
 
 /** Render the main multi-file review stream. */
 export function DiffPane({
   codeHorizontalOffset = 0,
+  collapsedFileIds = EMPTY_COLLAPSED_FILE_IDS,
   diffContentWidth,
   expandedGapsByFileId = EMPTY_EXPANDED_GAPS_BY_FILE_ID,
   files,
+  reviewedHunks,
+  reviewProgressByFileId = EMPTY_REVIEW_PROGRESS_BY_FILE_ID,
   headerLabelWidth,
   headerStatsWidth,
   layout,
@@ -221,9 +227,12 @@ export function DiffPane({
   onViewportCenteredHunkChange,
 }: {
   codeHorizontalOffset?: number;
+  collapsedFileIds?: ReadonlySet<string>;
   diffContentWidth: number;
   expandedGapsByFileId?: Record<string, ReadonlySet<string>>;
   files: DiffFile[];
+  reviewedHunks?: ReadonlySet<string>;
+  reviewProgressByFileId?: Record<string, FileReviewProgress>;
   headerLabelWidth: number;
   headerStatsWidth: number;
   layout: Exclude<LayoutMode, "auto">;
@@ -661,9 +670,11 @@ export function DiffPane({
           expandedGapsByFileId[file.id] ?? EMPTY_EXPANDED_GAP_KEYS,
           sourceStatusByFileId[file.id],
           reserveAddNoteColumn,
+          collapsedFileIds.has(file.id),
         ),
       ),
     [
+      collapsedFileIds,
       diffContentWidth,
       expandedGapsByFileId,
       files,
@@ -739,11 +750,13 @@ export function DiffPane({
           expandedGapsByFileId[file.id] ?? EMPTY_EXPANDED_GAP_KEYS,
           sourceStatusByFileId[file.id],
           reserveAddNoteColumn,
+          collapsedFileIds.has(file.id),
         );
       }),
     [
       allAgentNotesByFile,
       baseSectionGeometry,
+      collapsedFileIds,
       diffContentWidth,
       expandedGapsByFileId,
       files,
@@ -1145,6 +1158,7 @@ export function DiffPane({
       sectionGeometry,
       scrollTop: scrollViewport.top,
       viewportHeight: scrollViewport.height,
+      totalContentHeight,
     });
     if (!centeredTarget) {
       return;
@@ -1758,6 +1772,12 @@ export function DiffPane({
                 file={pinnedHeaderFile}
                 headerLabelWidth={headerLabelWidth}
                 headerStatsWidth={headerStatsWidth}
+                isCollapsed={collapsedFileIds.has(pinnedHeaderFile.id)}
+                selectedHunkIndex={
+                  pinnedHeaderFile.id === selectedFileId ? selectedHunkIndex : -1
+                }
+                reviewProgress={reviewProgressByFileId[pinnedHeaderFile.id]}
+                reviewedHunks={reviewedHunks}
                 theme={theme}
                 onSelect={() => onSelectFile(pinnedHeaderFile.id)}
               />
@@ -1814,6 +1834,9 @@ export function DiffPane({
                       file={file}
                       headerLabelWidth={headerLabelWidth}
                       headerStatsWidth={headerStatsWidth}
+                      isCollapsed={collapsedFileIds.has(file.id)}
+                      reviewProgress={reviewProgressByFileId[file.id]}
+                      reviewedHunks={reviewedHunks}
                       layout={layout}
                       selectedHunkIndex={file.id === selectedFileId ? selectedHunkIndex : -1}
                       copySelectedRowRanges={copySelectedRowKeysByFile.get(file.id)}

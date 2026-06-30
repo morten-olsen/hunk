@@ -45,6 +45,15 @@ function createHandlers() {
       removed: true,
       remainingCommentCount: 0,
     })),
+    setReviewed: mock((input: { filePath: string; hunkIndex?: number; reviewed: boolean }) => ({
+      fileId: "file-1",
+      filePath: input.filePath,
+      reviewed: input.reviewed,
+      hunkIndices: input.hunkIndex !== undefined ? [input.hunkIndex] : [0],
+      fileReviewedHunkCount: input.reviewed ? 1 : 0,
+      fileHunkCount: 1,
+      fileFullyReviewed: input.reviewed,
+    })),
   };
 }
 

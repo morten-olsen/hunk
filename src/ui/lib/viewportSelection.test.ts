@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { createTestDiffFile, lines } from "../../../test/helpers/diff-helpers";
 import { measureDiffSectionGeometry } from "../diff/diffSectionGeometry";
 import { buildFileSectionLayouts, buildInStreamFileHeaderHeights } from "./fileSectionLayout";
-import { findViewportCenteredHunkTarget } from "./viewportSelection";
+import {
+  computeViewportCursorRow,
+  findViewportCenteredHunkTarget,
+} from "./viewportSelection";
 import { resolveTheme } from "../themes";
 
 /** Build one tall file with two distant changed lines so the diff parser produces two hunks. */
@@ -28,6 +31,40 @@ function createWideTwoHunkFile(id: string, path: string, start = 1) {
 /** Convert one desired viewport-center offset into the scrollTop that centers it on screen. */
 function scrollTopForCenter(centerOffset: number, viewportHeight: number) {
   return Math.max(0, centerOffset - Math.max(0, Math.floor((viewportHeight - 1) / 2)));
+}
+
+/**
+ * Build a scrollTop that places the cursor on a target row, given the new edge-riding formula
+ * in `computeViewportCursorRow`. Falls back to the simple centered offset when the target lies
+ * far enough from both edges; otherwise binary-searches the monotonic mapping.
+ */
+function scrollTopForCursor(
+  targetRow: number,
+  viewportHeight: number,
+  totalContentHeight: number,
+) {
+  const halfViewport = Math.max(0, Math.floor((viewportHeight - 1) / 2));
+  if (totalContentHeight <= viewportHeight) {
+    return 0;
+  }
+  const maxScrollTop = totalContentHeight - viewportHeight;
+  // Centered guess: works whenever the target sits in the comfortable middle zone.
+  const centered = Math.min(Math.max(0, targetRow - halfViewport), maxScrollTop);
+  if (computeViewportCursorRow(centered, viewportHeight, totalContentHeight) === targetRow) {
+    return centered;
+  }
+  // Otherwise binary-search the monotonic mapping for an exact match.
+  let lo = 0;
+  let hi = maxScrollTop;
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const row = computeViewportCursorRow(mid, viewportHeight, totalContentHeight);
+    if (row === targetRow) return mid;
+    if (row < targetRow) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  // Closest scrollTop the formula can hit when the target row isn't exactly reachable.
+  return Math.min(Math.max(lo, 0), maxScrollTop);
 }
 
 describe("findViewportCenteredHunkTarget", () => {
@@ -61,6 +98,7 @@ describe("findViewportCenteredHunkTarget", () => {
         sectionGeometry,
         scrollTop: scrollTopForCenter(secondFileFirstHunkTop, viewportHeight),
         viewportHeight,
+        totalContentHeight: fileSectionLayouts[1]!.sectionBottom,
       }),
     ).toEqual({ fileId: "second", hunkIndex: 0 });
   });
@@ -78,17 +116,55 @@ describe("findViewportCenteredHunkTarget", () => {
     const secondHunk = geometry.hunkBounds.get(1)!;
     const centeredGapOffset = Math.max(firstHunk.top + firstHunk.height, secondHunk.top - 1);
 
+    const totalContentHeight = fileSectionLayouts[0]!.sectionBottom;
     expect(
       findViewportCenteredHunkTarget({
         files: [file],
         fileSectionLayouts,
         sectionGeometry: [geometry],
-        scrollTop: scrollTopForCenter(
+        scrollTop: scrollTopForCursor(
           fileSectionLayouts[0]!.bodyTop + centeredGapOffset,
           viewportHeight,
+          totalContentHeight,
         ),
         viewportHeight,
+        totalContentHeight,
       }),
     ).toEqual({ fileId: "gap", hunkIndex: 1 });
+  });
+});
+
+describe("computeViewportCursorRow", () => {
+  test("rides the top of the viewport so the first content row is reachable", () => {
+    expect(computeViewportCursorRow(0, 30, 200)).toBe(0);
+    expect(computeViewportCursorRow(5, 30, 200)).toBe(10);
+  });
+
+  test("rides the bottom of the viewport so the last content row is reachable", () => {
+    // scrollTop = 170 is the maximum scrollTop (total 200, viewport 30); the cursor must reach the
+    // very last content row (199) there or the last hunks would be unreachable.
+    expect(computeViewportCursorRow(170, 30, 200)).toBe(199);
+    // Just before the maximum scroll, the cursor offset within the view grows faster than
+    // scrollTop so the formula can sweep the trailing rows from a smaller scrollTop range.
+    expect(computeViewportCursorRow(165, 30, 200)).toBe(189);
+  });
+
+  test("stays centered in the comfortable middle", () => {
+    const halfViewport = Math.floor(29 / 2);
+    expect(computeViewportCursorRow(100, 30, 200)).toBe(100 + halfViewport);
+  });
+
+  test("returns scrollTop when the entire content fits inside the viewport", () => {
+    expect(computeViewportCursorRow(0, 30, 10)).toBe(0);
+    expect(computeViewportCursorRow(5, 30, 10)).toBe(5);
+  });
+
+  test("cursor row is monotonically non-decreasing as scrollTop grows", () => {
+    let previous = -1;
+    for (let scrollTop = 0; scrollTop <= 200; scrollTop += 1) {
+      const row = computeViewportCursorRow(scrollTop, 30, 230);
+      expect(row).toBeGreaterThanOrEqual(previous);
+      previous = row;
+    }
   });
 });

@@ -15,6 +15,7 @@ import type {
   AppliedCommentResult,
   ClearedCommentsResult,
   ListedSession,
+  MarkReviewedResult,
   NavigatedSelectionResult,
   ReloadedSessionResult,
   RemovedCommentResult,
@@ -29,10 +30,12 @@ import type {
   SessionCommentClearCommandInput,
   SessionCommentListCommandInput,
   SessionCommentRemoveCommandInput,
+  SessionMarkReviewedCommandInput,
   SessionNavigateCommandInput,
   SessionReloadCommandInput,
   SessionReviewCommandInput,
   SessionSelectorInput,
+  SessionUnmarkReviewedCommandInput,
 } from "../core/types";
 import { describeSessionSelector } from "@hunk/session-broker-core";
 
@@ -51,6 +54,8 @@ export interface HunkSessionCliClient {
   ): Promise<Array<SessionLiveCommentSummary | SessionReviewNoteSummary>>;
   removeComment(input: SessionCommentRemoveCommandInput): Promise<RemovedCommentResult>;
   clearComments(input: SessionCommentClearCommandInput): Promise<ClearedCommentsResult>;
+  markReviewed(input: SessionMarkReviewedCommandInput): Promise<MarkReviewedResult>;
+  unmarkReviewed(input: SessionUnmarkReviewedCommandInput): Promise<MarkReviewedResult>;
 }
 
 async function extractResponseError(response: Response) {
@@ -205,6 +210,28 @@ class HttpHunkSessionCliClient implements HunkSessionCliClient {
         selector: input.selector,
         filePath: input.filePath,
         includeUser: input.includeUser,
+      })
+    ).result;
+  }
+
+  async markReviewed(input: SessionMarkReviewedCommandInput) {
+    return (
+      await this.request<{ result: MarkReviewedResult }>({
+        action: "mark-reviewed",
+        selector: input.selector,
+        filePath: input.filePath,
+        hunkNumber: input.hunkNumber,
+      })
+    ).result;
+  }
+
+  async unmarkReviewed(input: SessionUnmarkReviewedCommandInput) {
+    return (
+      await this.request<{ result: MarkReviewedResult }>({
+        action: "unmark-reviewed",
+        selector: input.selector,
+        filePath: input.filePath,
+        hunkNumber: input.hunkNumber,
       })
     ).result;
   }
@@ -473,6 +500,21 @@ export function formatNoteListOutput(
       ].join("\n"),
     )
     .join("\n\n")}\n`;
+}
+
+export function formatMarkReviewedOutput(
+  selector: SessionSelectorInput,
+  result: MarkReviewedResult,
+) {
+  const verb = result.reviewed ? "Marked" : "Unmarked";
+  const scope =
+    result.hunkIndices.length === result.fileHunkCount
+      ? `file ${result.filePath}`
+      : `${result.filePath} hunk ${result.hunkIndices.map((index) => index + 1).join(", ")}`;
+  const tail = result.fileFullyReviewed
+    ? " (file fully reviewed)"
+    : ` (${result.fileReviewedHunkCount}/${result.fileHunkCount} hunks reviewed)`;
+  return `${verb} ${scope} in ${describeSessionSelector(selector)}.${tail}\n`;
 }
 
 export function formatClearCommentsOutput(

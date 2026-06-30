@@ -21,7 +21,15 @@ export interface FileGroupEntry {
   label: string;
 }
 
-export type SidebarEntry = FileListEntry | FileGroupEntry;
+/** Per-hunk review-progress strip rendered directly beneath multi-hunk files in the sidebar. */
+export interface FileHunkStripEntry {
+  kind: "hunk-strip";
+  id: string;
+  fileId: string;
+  hunkCount: number;
+}
+
+export type SidebarEntry = FileListEntry | FileGroupEntry | FileHunkStripEntry;
 
 /** Build the filename-first label shown inside one sidebar row. */
 function sidebarFileName(file: DiffFile) {
@@ -44,13 +52,48 @@ function formatSidebarStat(prefix: "+" | "-", value: number, truncated = false) 
   return value > 0 ? `${prefix}${value}${truncated ? "+" : ""}` : null;
 }
 
+/** Per-file review progress shown alongside the diff stats badges. */
+export interface SidebarReviewBadge {
+  /** Total hunks; zero indicates the file should not show a reviewed badge. */
+  total: number;
+  /** Count of hunks marked reviewed. */
+  reviewed: number;
+}
+
+/** Format the reviewed-progress badge text, returning null when nothing should render. */
+function formatReviewedBadge(progress: SidebarReviewBadge | undefined): string | null {
+  if (!progress || progress.total === 0) {
+    return null;
+  }
+
+  if (progress.reviewed === 0) {
+    return null;
+  }
+
+  if (progress.reviewed >= progress.total) {
+    return "✓";
+  }
+
+  return `${progress.reviewed}/${progress.total}`;
+}
+
 /** Build the visible stats badges for one sidebar row.
- * Keep the agent-note badge first so it reads as review context before line churn.
+ * Keep the reviewed badge first so it leads with the review-progress signal, followed by agent
+ * notes and line churn.
  */
 export function sidebarEntryStats(
   entry: Pick<FileListEntry, "agentCommentsText" | "additionsText" | "deletionsText">,
+  reviewBadge?: SidebarReviewBadge,
 ) {
-  const stats: Array<{ kind: "agent-comment" | "addition" | "deletion"; text: string }> = [];
+  const stats: Array<{
+    kind: "reviewed" | "agent-comment" | "addition" | "deletion";
+    text: string;
+  }> = [];
+
+  const reviewedText = formatReviewedBadge(reviewBadge);
+  if (reviewedText) {
+    stats.push({ kind: "reviewed", text: reviewedText });
+  }
 
   if (entry.agentCommentsText) {
     stats.push({ kind: "agent-comment", text: entry.agentCommentsText });
@@ -70,8 +113,9 @@ export function sidebarEntryStats(
 /** Measure the rendered sidebar stats width, including the space between badges. */
 export function sidebarEntryStatsWidth(
   entry: Pick<FileListEntry, "agentCommentsText" | "additionsText" | "deletionsText">,
+  reviewBadge?: SidebarReviewBadge,
 ) {
-  return sidebarEntryStats(entry).reduce(
+  return sidebarEntryStats(entry, reviewBadge).reduce(
     (width, stat, index) => width + stat.text.length + (index > 0 ? 1 : 0),
     0,
   );
@@ -152,6 +196,19 @@ export function buildSidebarEntries(files: DiffFile[]): SidebarEntry[] {
       changeType: file.metadata.type,
       isUntracked: file.isUntracked ?? false,
     });
+
+    // Emit a per-hunk strip after the file row when the file has >1 hunk. Single-hunk files
+    // already convey their full review state via the inline `✓` badge — a one-dot strip would
+    // be visual noise.
+    const hunkCount = file.metadata.hunks.length;
+    if (hunkCount > 1) {
+      entries.push({
+        kind: "hunk-strip",
+        id: `${file.id}:hunk-strip`,
+        fileId: file.id,
+        hunkCount,
+      });
+    }
   });
 
   return entries;

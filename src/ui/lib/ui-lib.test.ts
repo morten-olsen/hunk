@@ -147,9 +147,14 @@ describe("ui helpers", () => {
       showLineNumbers: true,
       showMenuBar: true,
       renderSidebar: false,
+      reviewMode: true,
       toggleCopyDecorations: () => {},
       toggleAgentNotes: () => {},
       toggleFocusArea: () => {},
+      toggleReviewMode: () => {},
+      toggleSelectedFileCollapsed: () => {},
+      toggleSelectedFileReviewed: () => {},
+      toggleSelectedHunkReviewed: () => {},
       openAgentSkill: () => {},
       toggleHelp: () => {},
       toggleHunkHeaders: () => {},
@@ -202,6 +207,21 @@ describe("ui helpers", () => {
         .filter((entry): entry is Extract<MenuEntry, { kind: "item" }> => entry.kind === "item")
         .map((entry) => entry.label),
     ).toEqual(["Agent notes", "Agent skill", "Next annotated file", "Previous annotated file"]);
+    expect(
+      menus.navigate
+        .filter((entry): entry is Extract<MenuEntry, { kind: "item" }> => entry.kind === "item")
+        .map((entry) => ({ label: entry.label, hint: entry.hint })),
+    ).toEqual([
+      { label: "Previous hunk", hint: "[" },
+      { label: "Next hunk", hint: "]" },
+      { label: "Previous comment", hint: "{" },
+      { label: "Next comment", hint: "}" },
+      { label: "Review mode", hint: "R" },
+      { label: "Mark hunk reviewed", hint: "v" },
+      { label: "Mark file reviewed", hint: "V" },
+      { label: "Collapse / expand file", hint: "C" },
+      { label: "Focus filter", hint: "/" },
+    ]);
   });
 
   test("keyboard alias helpers normalize the shared scroll shortcut keys", () => {

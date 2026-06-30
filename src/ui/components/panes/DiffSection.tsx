@@ -7,6 +7,7 @@ import type { DiffSectionGeometry } from "../../diff/diffSectionGeometry";
 import type { VisibleAgentNote } from "../../lib/agentAnnotations";
 import type { CopySelectedRowRange } from "./copySelection";
 import { diffSectionId } from "../../lib/ids";
+import type { FileReviewProgress } from "../../lib/reviewProgress";
 import { fitText } from "../../lib/text";
 import type { AppTheme } from "../../themes";
 import { DiffFileHeaderRow } from "./DiffFileHeaderRow";
@@ -17,6 +18,9 @@ interface DiffSectionProps {
   file: DiffFile;
   headerLabelWidth: number;
   headerStatsWidth: number;
+  isCollapsed?: boolean;
+  reviewProgress?: FileReviewProgress;
+  reviewedHunks?: ReadonlySet<string>;
   layout: Exclude<LayoutMode, "auto">;
   selectedHunkIndex: number;
   copySelectedRowRanges?: Map<string, CopySelectedRowRange>;
@@ -51,6 +55,9 @@ function DiffSectionComponent({
   file,
   headerLabelWidth,
   headerStatsWidth,
+  isCollapsed = false,
+  reviewProgress,
+  reviewedHunks,
   layout,
   selectedHunkIndex,
   copySelectedRowRanges,
@@ -108,38 +115,79 @@ function DiffSectionComponent({
           file={file}
           headerLabelWidth={headerLabelWidth}
           headerStatsWidth={headerStatsWidth}
+          isCollapsed={isCollapsed}
+          selectedHunkIndex={selectedHunkIndex}
+          reviewProgress={reviewProgress}
+          reviewedHunks={reviewedHunks}
           theme={theme}
           onSelect={onSelect}
         />
       ) : null}
 
-      <PierreDiffView
-        expandedGapKeys={expandedGapKeys}
-        file={file}
-        layout={layout}
-        showLineNumbers={showLineNumbers}
-        showHunkHeaders={showHunkHeaders}
-        sourceStatus={sourceStatus}
-        wrapLines={wrapLines}
-        codeHorizontalOffset={codeHorizontalOffset}
-        copySelectedRowRanges={copySelectedRowRanges}
-        copySelectedSide={copySelectedSide}
-        theme={theme}
-        width={viewWidth}
-        visibleAgentNotes={visibleAgentNotes}
-        hoverActive={hoverActive}
-        hoverClearSignal={hoverClearSignal}
-        onHover={onHover}
-        onActiveAddNoteAffordanceChange={onActiveAddNoteAffordanceChange}
-        onStartUserNoteAtHunk={onStartUserNoteAtHunk}
-        onToggleGap={onToggleGap}
-        selectedHunkIndex={selectedHunkIndex}
-        sectionGeometry={sectionGeometry}
-        shouldLoadHighlight={shouldLoadHighlight}
-        // The parent review stream owns scrolling across files.
-        scrollable={false}
-        visibleBodyBounds={visibleBodyBounds}
-      />
+      {isCollapsed ? (
+        <box
+          style={{
+            width: "100%",
+            height: 1,
+            paddingLeft: 0,
+            paddingRight: 1,
+            // Mirror the sidebar's selected-row treatment: a one-column accent rail flags "cursor
+            // is here" so the user can tell Shift-C will expand THIS file vs. a sibling that
+            // happens to be in the viewport.
+            backgroundColor: selectedHunkIndex >= 0 ? theme.panelAlt : theme.panel,
+            flexDirection: "row",
+          }}
+          onMouseUp={onSelect}
+        >
+          <box
+            style={{
+              width: 1,
+              height: 1,
+              backgroundColor: selectedHunkIndex >= 0 ? theme.accent : theme.panel,
+            }}
+          />
+          <box style={{ paddingLeft: 1, paddingRight: 1, flexDirection: "row" }}>
+            <text fg={selectedHunkIndex >= 0 ? theme.text : theme.muted}>
+              {fitText(
+                selectedHunkIndex >= 0
+                  ? "▸ reviewed — Shift-C to expand (cursor is here)"
+                  : "▸ reviewed — Shift-C to expand",
+                Math.max(1, viewWidth - 4),
+              )}
+            </text>
+          </box>
+        </box>
+      ) : null}
+
+      {isCollapsed ? null : (
+        <PierreDiffView
+          expandedGapKeys={expandedGapKeys}
+          file={file}
+          layout={layout}
+          showLineNumbers={showLineNumbers}
+          showHunkHeaders={showHunkHeaders}
+          sourceStatus={sourceStatus}
+          wrapLines={wrapLines}
+          codeHorizontalOffset={codeHorizontalOffset}
+          copySelectedRowRanges={copySelectedRowRanges}
+          copySelectedSide={copySelectedSide}
+          theme={theme}
+          width={viewWidth}
+          visibleAgentNotes={visibleAgentNotes}
+          hoverActive={hoverActive}
+          hoverClearSignal={hoverClearSignal}
+          onHover={onHover}
+          onActiveAddNoteAffordanceChange={onActiveAddNoteAffordanceChange}
+          onStartUserNoteAtHunk={onStartUserNoteAtHunk}
+          onToggleGap={onToggleGap}
+          selectedHunkIndex={selectedHunkIndex}
+          sectionGeometry={sectionGeometry}
+          shouldLoadHighlight={shouldLoadHighlight}
+          // The parent review stream owns scrolling across files.
+          scrollable={false}
+          visibleBodyBounds={visibleBodyBounds}
+        />
+      )}
     </box>
   );
 }
@@ -155,6 +203,9 @@ export const DiffSection = memo(DiffSectionComponent, (previous, next) => {
     previous.file === next.file &&
     previous.headerLabelWidth === next.headerLabelWidth &&
     previous.headerStatsWidth === next.headerStatsWidth &&
+    previous.isCollapsed === next.isCollapsed &&
+    previous.reviewProgress === next.reviewProgress &&
+    previous.reviewedHunks === next.reviewedHunks &&
     previous.layout === next.layout &&
     previous.selectedHunkIndex === next.selectedHunkIndex &&
     previous.copySelectedRowRanges === next.copySelectedRowRanges &&

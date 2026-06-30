@@ -19,9 +19,14 @@ export interface BuildAppMenusOptions {
   showLineNumbers: boolean;
   showMenuBar: boolean;
   renderSidebar: boolean;
+  reviewMode: boolean;
   toggleCopyDecorations: () => void;
   toggleAgentNotes: () => void;
   toggleFocusArea: () => void;
+  toggleReviewMode: () => void;
+  toggleSelectedFileCollapsed: () => void;
+  toggleSelectedFileReviewed: () => void;
+  toggleSelectedHunkReviewed: () => void;
   openAgentSkill: () => void;
   toggleHelp: () => void;
   toggleHunkHeaders: () => void;
@@ -52,9 +57,14 @@ export function buildAppMenus({
   showLineNumbers,
   showMenuBar,
   renderSidebar,
+  reviewMode,
   toggleCopyDecorations,
   toggleAgentNotes,
   toggleFocusArea,
+  toggleReviewMode,
+  toggleSelectedFileCollapsed,
+  toggleSelectedFileReviewed,
+  toggleSelectedHunkReviewed,
   openAgentSkill,
   toggleHelp,
   toggleHunkHeaders,
@@ -212,6 +222,32 @@ export function buildAppMenus({
         label: "Next comment",
         hint: "}",
         action: () => moveToAnnotatedHunk(1),
+      },
+      { kind: "separator" },
+      {
+        kind: "item",
+        label: "Review mode",
+        hint: "R",
+        checked: reviewMode,
+        action: toggleReviewMode,
+      },
+      {
+        kind: "item",
+        label: "Mark hunk reviewed",
+        hint: "v",
+        action: toggleSelectedHunkReviewed,
+      },
+      {
+        kind: "item",
+        label: "Mark file reviewed",
+        hint: "V",
+        action: toggleSelectedFileReviewed,
+      },
+      {
+        kind: "item",
+        label: "Collapse / expand file",
+        hint: "C",
+        action: toggleSelectedFileCollapsed,
       },
       { kind: "separator" },
       {

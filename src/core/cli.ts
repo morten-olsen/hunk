@@ -1213,6 +1213,54 @@ async function parseSessionCommand(tokens: string[]): Promise<ParsedCliInput> {
     throw new Error("Supported comment subcommands are add, apply, list, rm, and clear.");
   }
 
+  if (subcommand === "mark-reviewed" || subcommand === "unmark-reviewed") {
+    const verb = subcommand === "mark-reviewed" ? "mark" : "unmark";
+    const command = new Command(`session ${subcommand}`)
+      .description(`${verb} one hunk or all hunks of a file as reviewed in the live session`)
+      .argument("[sessionId]")
+      .requiredOption("--file <path>", "diff file path as shown by Hunk")
+      .option("--repo <path>", "target the live session whose repo root matches this path")
+      .option(
+        "--hunk <n>",
+        "1-based hunk number; omit to operate on every hunk in the file",
+        parsePositiveInt,
+      )
+      .option("--json", "emit structured JSON");
+
+    let parsedSessionId: string | undefined;
+    let parsedOptions: {
+      repo?: string;
+      file: string;
+      hunk?: number;
+      json?: boolean;
+    } = { file: "" };
+
+    command.action(
+      (
+        sessionId: string | undefined,
+        options: { repo?: string; file: string; hunk?: number; json?: boolean },
+      ) => {
+        parsedSessionId = sessionId;
+        parsedOptions = options;
+      },
+    );
+
+    if (rest.includes("--help") || rest.includes("-h")) {
+      return { kind: "help", text: `${command.helpInformation().trimEnd()}\n` };
+    }
+
+    await parseStandaloneCommand(command, rest);
+
+    return {
+      kind: "session",
+      action: subcommand,
+      output: resolveJsonOutput(parsedOptions),
+      selector: resolveExplicitSessionSelector(parsedSessionId, parsedOptions.repo),
+      filePath: parsedOptions.file,
+      hunkNumber: parsedOptions.hunk,
+    };
+  }
+
   throw new Error(`Unknown session command: ${subcommand}`);
 }
 

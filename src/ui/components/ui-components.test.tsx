@@ -2322,13 +2322,13 @@ describe("UI components", () => {
     const frame = await captureFrame(
       <HelpDialog
         canRefresh={true}
-        terminalHeight={39}
+        terminalHeight={42}
         terminalWidth={76}
         theme={theme}
         onClose={() => {}}
       />,
       76,
-      39,
+      42,
     );
 
     const expectedRows = [
@@ -2359,6 +2359,9 @@ describe("UI components", () => {
       "Review",
       "/               focus file filter",
       "c               create review note",
+      "Shift-R         toggle review mode (track reviewed hunks)",
+      "v / V           mark hunk / file reviewed (review mode)",
+      "Shift-C         collapse / expand file (review mode)",
       "Tab             toggle files/filter focus",
       "F10             open menus",
       "r / q           reload / quit",

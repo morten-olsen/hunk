@@ -21,6 +21,7 @@ If no session exists, ask the user to launch Hunk in their terminal first.
 7. hunk session reload -- <command>                     # swap contents if needed
 8. hunk session comment add ...                         # leave one review note
 9. hunk session comment apply ...                       # apply many agent notes in one stdin batch
+10. hunk session mark-reviewed ...                      # mark progress as the user reviews
 ```
 
 ## Session selection
@@ -111,6 +112,25 @@ hunk session comment clear --repo . --yes [--file README.md]
 - Pass `--focus` when you want to jump to the new note or the first note in a batch
 - `comment list` and `comment clear` accept optional `--file`
 - Quote `--summary` and `--rationale` defensively in the shell
+
+### Tracking review progress
+
+Mark hunks or whole files reviewed as the user finishes reading them. Reviewed state is session-only (in memory) and feeds the sidebar progress badge; a file with every hunk reviewed auto-collapses in the main pane until focus returns to it.
+
+```bash
+hunk session mark-reviewed --repo . --file src/App.tsx --hunk 2
+hunk session mark-reviewed --repo . --file src/App.tsx           # whole file
+hunk session unmark-reviewed --repo . --file src/App.tsx --hunk 2
+hunk session unmark-reviewed --repo . --file src/App.tsx         # whole file
+```
+
+- `--file` is required and `--hunk <n>` is 1-based; omit `--hunk` to mark every hunk in the file
+- Marking the last hunk of a file (or the whole file) auto-collapses it in the diff pane
+- Unmarking the whole file expands it again so the user can re-inspect
+- Navigating into a collapsed file via `hunk session navigate` auto-uncollapses it; reviewed state is preserved
+- `--json` returns the per-file reviewed counts so you can decide what to mark next
+
+When narrating a review, mark progress as you cover each section so the user can see the sidebar fill in. Avoid pre-marking everything at the start — the visual goal is "what is still left to look at."
 
 ## New files in working-tree reviews
 

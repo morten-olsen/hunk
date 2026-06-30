@@ -396,6 +396,51 @@ describe("parseCli", () => {
     });
   });
 
+  test("parses session mark-reviewed for one hunk by session id", async () => {
+    const parsed = await parseCli([
+      "bun",
+      "hunk",
+      "session",
+      "mark-reviewed",
+      "session-1",
+      "--file",
+      "src/App.tsx",
+      "--hunk",
+      "3",
+      "--json",
+    ]);
+
+    expect(parsed).toEqual({
+      kind: "session",
+      action: "mark-reviewed",
+      selector: { sessionId: "session-1" },
+      filePath: "src/App.tsx",
+      hunkNumber: 3,
+      output: "json",
+    });
+  });
+
+  test("parses session unmark-reviewed file-level (no --hunk)", async () => {
+    const parsed = await parseCli([
+      "bun",
+      "hunk",
+      "session",
+      "unmark-reviewed",
+      "session-1",
+      "--file",
+      "src/App.tsx",
+    ]);
+
+    expect(parsed).toEqual({
+      kind: "session",
+      action: "unmark-reviewed",
+      selector: { sessionId: "session-1" },
+      filePath: "src/App.tsx",
+      hunkNumber: undefined,
+      output: "text",
+    });
+  });
+
   test("parses session navigate by hunk number", async () => {
     const parsed = await parseCli([
       "bun",

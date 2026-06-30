@@ -219,8 +219,14 @@ export function measureDiffSectionGeometry(
   expandedKeys: ReadonlySet<string> = EMPTY_EXPANDED_GAP_KEYS,
   sourceStatus: FileSourceStatus | undefined = undefined,
   reserveAddNoteColumn = false,
+  isCollapsed = false,
 ): DiffSectionGeometry {
-  if (file.metadata.hunks.length === 0) {
+  // Collapsed sections reserve exactly the one row DiffSection renders for the placeholder. We
+  // short-circuit before reading hunk content so the body height matches the placeholder even when
+  // the currently-selected file is collapsed and its hunks are still attached. Without this, the
+  // layout reserved the full N-row body while DiffSection only painted the 1-row placeholder, and
+  // every section beneath was pushed off-screen by the unused gap.
+  if (isCollapsed || file.metadata.hunks.length === 0) {
     return {
       bodyHeight: 1,
       hunkAnchorRows: new Map(),

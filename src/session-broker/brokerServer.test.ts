@@ -291,7 +291,7 @@ describe("Hunk session daemon server", () => {
       expect(capabilities.status).toBe(200);
       await expect(capabilities.json()).resolves.toMatchObject({
         version: 1,
-        daemonVersion: 4,
+        daemonVersion: 5,
         actions: [
           "list",
           "get",
@@ -304,6 +304,8 @@ describe("Hunk session daemon server", () => {
           "comment-list",
           "comment-rm",
           "comment-clear",
+          "mark-reviewed",
+          "unmark-reviewed",
         ],
       });
 

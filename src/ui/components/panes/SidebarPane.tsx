@@ -1,35 +1,53 @@
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { sidebarEntryStatsWidth, type SidebarEntry } from "../../lib/files";
+import type { FileReviewProgress } from "../../lib/reviewProgress";
 import { buildSidebarRenderWindow } from "../../lib/sidebarRenderWindow";
 import type { AppTheme } from "../../themes";
 import { FileGroupHeader, FileListItem } from "./FileListItem";
+import { HunkStripRow } from "./HunkStripRow";
+
+const EMPTY_REVIEW_PROGRESS_BY_FILE_ID: Record<string, FileReviewProgress> = {};
+const EMPTY_REVIEWED_HUNKS: ReadonlySet<string> = new Set();
 
 /** Render the file navigation sidebar. */
 export function SidebarPane({
   entries,
+  reviewedHunks = EMPTY_REVIEWED_HUNKS,
+  reviewProgressByFileId = EMPTY_REVIEW_PROGRESS_BY_FILE_ID,
   scrollRef,
   selectedFileId,
+  selectedHunkIndex,
   showTopChrome = true,
   textWidth,
   theme,
   width,
   estimatedViewportRows = 32,
   onSelectFile,
+  onSelectHunk,
 }: {
   entries: SidebarEntry[];
+  reviewedHunks?: ReadonlySet<string>;
+  reviewProgressByFileId?: Record<string, FileReviewProgress>;
   scrollRef: RefObject<ScrollBoxRenderable | null>;
   selectedFileId?: string;
+  selectedHunkIndex?: number;
   showTopChrome?: boolean;
   textWidth: number;
   theme: AppTheme;
   width: number;
   estimatedViewportRows?: number;
   onSelectFile: (fileId: string) => void;
+  onSelectHunk?: (fileId: string, hunkIndex: number) => void;
 }) {
   const [scrollViewport, setScrollViewport] = useState({ top: 0, height: 0 });
   const fileEntries = entries.filter((entry) => entry.kind === "file");
-  const statsWidth = Math.max(0, ...fileEntries.map((entry) => sidebarEntryStatsWidth(entry)));
+  const statsWidth = Math.max(
+    0,
+    ...fileEntries.map((entry) =>
+      sidebarEntryStatsWidth(entry, reviewProgressByFileId[entry.id]),
+    ),
+  );
   const renderWindow = useMemo(
     () =>
       buildSidebarRenderWindow({
@@ -132,12 +150,37 @@ export function SidebarPane({
             }
 
             const { entry } = item;
-            return entry.kind === "group" ? (
-              <FileGroupHeader key={entry.id} entry={entry} textWidth={textWidth} theme={theme} />
-            ) : (
+            if (entry.kind === "group") {
+              return (
+                <FileGroupHeader
+                  key={entry.id}
+                  entry={entry}
+                  textWidth={textWidth}
+                  theme={theme}
+                />
+              );
+            }
+            if (entry.kind === "hunk-strip") {
+              const isSelected = entry.fileId === selectedFileId;
+              return (
+                <HunkStripRow
+                  key={entry.id}
+                  fileId={entry.fileId}
+                  hunkCount={entry.hunkCount}
+                  selected={isSelected}
+                  selectedHunkIndex={isSelected ? (selectedHunkIndex ?? -1) : -1}
+                  reviewedHunks={reviewedHunks}
+                  textWidth={textWidth}
+                  theme={theme}
+                  onSelectHunk={(hunkIndex) => onSelectHunk?.(entry.fileId, hunkIndex)}
+                />
+              );
+            }
+            return (
               <FileListItem
                 key={entry.id}
                 entry={entry}
+                reviewBadge={reviewProgressByFileId[entry.id]}
                 selected={entry.id === selectedFileId}
                 statsWidth={statsWidth}
                 textWidth={textWidth}

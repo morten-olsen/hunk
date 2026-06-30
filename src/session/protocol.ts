@@ -4,16 +4,19 @@ import type {
   SessionCommentClearCommandInput,
   SessionCommentListCommandInput,
   SessionCommentRemoveCommandInput,
+  SessionMarkReviewedCommandInput,
   SessionNavigateCommandInput,
   SessionReloadCommandInput,
   SessionReviewCommandInput,
   SessionSelectorInput,
+  SessionUnmarkReviewedCommandInput,
 } from "../core/types";
 import type {
   AppliedCommentBatchResult,
   AppliedCommentResult,
   ClearedCommentsResult,
   ListedSession,
+  MarkReviewedResult,
   NavigatedSelectionResult,
   ReloadedSessionResult,
   RemovedCommentResult,
@@ -31,7 +34,7 @@ export const HUNK_SESSION_API_VERSION = 1;
  * Version daemon/session compatibility separately from the HTTP action surface so newer Hunk
  * builds can refresh an older daemon even when it still exposes the same API endpoints.
  */
-export const HUNK_SESSION_DAEMON_VERSION = 4;
+export const HUNK_SESSION_DAEMON_VERSION = 5;
 
 export type SessionDaemonAction =
   | "list"
@@ -44,7 +47,9 @@ export type SessionDaemonAction =
   | "comment-apply"
   | "comment-list"
   | "comment-rm"
-  | "comment-clear";
+  | "comment-clear"
+  | "mark-reviewed"
+  | "unmark-reviewed";
 
 export interface SessionDaemonCapabilities {
   version: number;
@@ -118,6 +123,20 @@ export type SessionDaemonRequest =
       selector: SessionCommentClearCommandInput["selector"];
       filePath?: string;
       includeUser?: boolean;
+    }
+  | {
+      action: "mark-reviewed";
+      selector: SessionMarkReviewedCommandInput["selector"];
+      filePath: string;
+      /** 1-based hunk number; omit to mark every hunk in the file. */
+      hunkNumber?: number;
+    }
+  | {
+      action: "unmark-reviewed";
+      selector: SessionUnmarkReviewedCommandInput["selector"];
+      filePath: string;
+      /** 1-based hunk number; omit to unmark every hunk in the file. */
+      hunkNumber?: number;
     };
 
 export type SessionDaemonResponse =
@@ -131,4 +150,5 @@ export type SessionDaemonResponse =
   | { result: AppliedCommentBatchResult }
   | { comments: Array<SessionLiveCommentSummary | SessionReviewNoteSummary> }
   | { result: RemovedCommentResult }
-  | { result: ClearedCommentsResult };
+  | { result: ClearedCommentsResult }
+  | { result: MarkReviewedResult };

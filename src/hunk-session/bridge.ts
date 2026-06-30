@@ -4,6 +4,7 @@ import type {
   ClearedCommentsResult,
   HunkSessionCommandResult,
   HunkSessionServerMessage,
+  MarkReviewedResult,
   NavigatedSelectionResult,
   ReloadedSessionResult,
   RemovedCommentResult,
@@ -36,6 +37,9 @@ export interface HunkSessionBridgeHandlers {
     options?: { resetApp?: boolean; sourcePath?: string },
   ) => Promise<ReloadedSessionResult>;
   removeLiveComment: (commentId: string) => RemovedCommentResult;
+  setReviewed: (
+    input: Extract<HunkSessionServerMessage, { command: "mark_reviewed" }>["input"],
+  ) => MarkReviewedResult;
 }
 
 /** Build the app-facing bridge handler the generic broker client calls into for Hunk commands. */
@@ -80,6 +84,8 @@ export function createHunkSessionBridge(handlers: HunkSessionBridgeHandlers) {
           return handlers.clearLiveComments(message.input.filePath, {
             includeUser: message.input.includeUser,
           });
+        case "mark_reviewed":
+          return handlers.setReviewed(message.input);
       }
     },
   };

@@ -21,6 +21,7 @@ import {
   formatCommentOutput,
   formatContextOutput,
   formatListOutput,
+  formatMarkReviewedOutput,
   formatNavigationOutput,
   formatNoteListOutput,
   formatReloadOutput,
@@ -45,6 +46,8 @@ const REQUIRED_ACTION_BY_COMMAND: Record<SessionCommandInput["action"], SessionD
   "comment-list": "comment-list",
   "comment-rm": "comment-rm",
   "comment-clear": "comment-clear",
+  "mark-reviewed": "mark-reviewed",
+  "unmark-reviewed": "unmark-reviewed",
 };
 
 export type HunkDaemonCliClient = HunkSessionCliClient;
@@ -275,6 +278,24 @@ export async function runSessionCommand(input: SessionCommandInput) {
       });
       return renderOutput(input.output, { result }, () =>
         formatClearCommentsOutput(input.selector, result),
+      );
+    }
+    case "mark-reviewed": {
+      const result = await client.markReviewed({
+        ...input,
+        selector: normalizedSelector!,
+      });
+      return renderOutput(input.output, { result }, () =>
+        formatMarkReviewedOutput(input.selector, result),
+      );
+    }
+    case "unmark-reviewed": {
+      const result = await client.unmarkReviewed({
+        ...input,
+        selector: normalizedSelector!,
+      });
+      return renderOutput(input.output, { result }, () =>
+        formatMarkReviewedOutput(input.selector, result),
       );
     }
   }

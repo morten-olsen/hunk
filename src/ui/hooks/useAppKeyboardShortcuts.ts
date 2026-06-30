@@ -50,6 +50,30 @@ function isUppercaseMKey(key: KeyEvent) {
   );
 }
 
+/** Detect Shift-V without stealing the lowercase mark-hunk-reviewed shortcut. */
+function isUppercaseVKey(key: KeyEvent) {
+  return (
+    (key.sequence === "V" && !key.option && !key.ctrl && !key.meta) ||
+    (key.name === "v" && key.shift && !key.option && !key.ctrl && !key.meta)
+  );
+}
+
+/** Detect Shift-C — keeps the lowercase create-review-note shortcut (`c`) intact. */
+function isUppercaseCKey(key: KeyEvent) {
+  return (
+    (key.sequence === "C" && !key.option && !key.ctrl && !key.meta) ||
+    (key.name === "c" && key.shift && !key.option && !key.ctrl && !key.meta)
+  );
+}
+
+/** Detect Shift-R — keeps the lowercase refresh shortcut (`r`) intact. */
+function isUppercaseRKey(key: KeyEvent) {
+  return (
+    (key.sequence === "R" && !key.option && !key.ctrl && !key.meta) ||
+    (key.name === "r" && key.shift && !key.option && !key.ctrl && !key.meta)
+  );
+}
+
 export interface UseAppKeyboardShortcutsOptions {
   activeMenuId: MenuId | null;
   activateCurrentMenuItem: () => void;
@@ -87,6 +111,10 @@ export interface UseAppKeyboardShortcutsOptions {
   toggleLineNumbers: () => void;
   toggleMenuBar: () => void;
   toggleLineWrap: () => void;
+  toggleReviewMode: () => void;
+  toggleSelectedFileCollapsed: () => void;
+  toggleSelectedFileReviewed: () => void;
+  toggleSelectedHunkReviewed: () => void;
   themeSelectorOpen: boolean;
   toggleSidebar: () => void;
   triggerEditSelectedFile: () => void;
@@ -133,6 +161,10 @@ export function useAppKeyboardShortcuts({
   triggerEditSelectedFile,
   toggleLineNumbers,
   toggleLineWrap,
+  toggleReviewMode,
+  toggleSelectedFileCollapsed,
+  toggleSelectedFileReviewed,
+  toggleSelectedHunkReviewed,
   toggleSidebar,
   triggerRefreshCurrentInput,
 }: UseAppKeyboardShortcutsOptions) {
@@ -430,6 +462,20 @@ export function useAppKeyboardShortcuts({
       return;
     }
 
+    // Check Shift-C / Shift-R before the lowercase variants. Some terminals deliver shifted
+    // letters as `{name: "<lower>", sequence: "<UPPER>", shift: false}`; without these early
+    // branches the lowercase handlers below (create-review-note, refresh) would consume the
+    // keypress first.
+    if (isUppercaseCKey(key)) {
+      runAndCloseMenu(toggleSelectedFileCollapsed);
+      return;
+    }
+
+    if (isUppercaseRKey(key)) {
+      runAndCloseMenu(toggleReviewMode);
+      return;
+    }
+
     if (isCreateReviewNoteKey(key)) {
       runAndCloseMenu(startUserNote);
       return;
@@ -537,6 +583,18 @@ export function useAppKeyboardShortcuts({
 
     if (key.name === "m" || key.sequence === "m") {
       runAndCloseMenu(toggleHunkHeaders);
+      return;
+    }
+
+    // Review tracking. Order matters: check Shift-V before lowercase v so shift+v never falls
+    // through to the per-hunk toggle.
+    if (isUppercaseVKey(key)) {
+      runAndCloseMenu(toggleSelectedFileReviewed);
+      return;
+    }
+
+    if (key.name === "v" || key.sequence === "v") {
+      runAndCloseMenu(toggleSelectedHunkReviewed);
       return;
     }
 

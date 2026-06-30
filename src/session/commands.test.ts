@@ -121,6 +121,24 @@ function createClient(overrides: Partial<HunkDaemonCliClient>): HunkDaemonCliCli
       removedCount: 0,
       remainingCommentCount: 0,
     }),
+    markReviewed: async (input) => ({
+      fileId: "file-1",
+      filePath: input.filePath,
+      reviewed: true,
+      hunkIndices: input.hunkNumber !== undefined ? [input.hunkNumber - 1] : [0],
+      fileReviewedHunkCount: 1,
+      fileHunkCount: 1,
+      fileFullyReviewed: true,
+    }),
+    unmarkReviewed: async (input) => ({
+      fileId: "file-1",
+      filePath: input.filePath,
+      reviewed: false,
+      hunkIndices: input.hunkNumber !== undefined ? [input.hunkNumber - 1] : [0],
+      fileReviewedHunkCount: 0,
+      fileHunkCount: 1,
+      fileFullyReviewed: false,
+    }),
     ...overrides,
   };
 }
