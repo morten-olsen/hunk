@@ -1,7 +1,5 @@
 import type { SidebarEntry } from "./files";
 
-export const SIDEBAR_ROW_HEIGHT = 1;
-
 export interface SidebarRenderWindowEntryItem {
   kind: "entry";
   entry: SidebarEntry;
@@ -27,30 +25,49 @@ export interface SidebarRenderWindowPlan {
   bottomSpacerHeight: number;
 }
 
-/** Return the inclusive fixed-row range that intersects the current sidebar viewport. */
-function findVisibleEntryRange(entryCount: number, scrollTop: number, viewportHeight: number) {
-  if (entryCount === 0 || viewportHeight <= 0) {
+/**
+ * Resolve which entries intersect the visible scroll window given each entry's row height. The
+ * heights array is parallel to `entries` so file rows that own a per-hunk strip (height 2) and
+ * plain rows (height 1) can coexist without forcing the windowing code to know what a strip is.
+ *
+ * Returns null when there is nothing to mount (empty entries or zero viewport).
+ */
+function findVisibleEntryRange(
+  entryHeights: readonly number[],
+  scrollTop: number,
+  viewportHeight: number,
+) {
+  if (entryHeights.length === 0 || viewportHeight <= 0) {
     return null;
   }
 
   const minY = Math.max(0, scrollTop);
   const maxY = minY + Math.max(0, viewportHeight);
-  const totalHeight = entryCount * SIDEBAR_ROW_HEIGHT;
 
-  if (minY >= totalHeight || maxY <= 0) {
-    return null;
+  let cursor = 0;
+  let startIndex: number | null = null;
+  let endIndex: number | null = null;
+
+  for (let index = 0; index < entryHeights.length; index += 1) {
+    const top = cursor;
+    const bottom = cursor + entryHeights[index]!;
+    if (bottom > minY && top < maxY) {
+      if (startIndex === null) {
+        startIndex = index;
+      }
+      endIndex = index;
+    } else if (startIndex !== null && top >= maxY) {
+      break;
+    }
+    cursor = bottom;
   }
 
-  const startIndex = Math.min(entryCount - 1, Math.max(0, Math.floor(minY / SIDEBAR_ROW_HEIGHT)));
-  const endIndex = Math.min(
-    entryCount - 1,
-    Math.max(startIndex, Math.ceil(maxY / SIDEBAR_ROW_HEIGHT) - 1),
-  );
-
+  if (startIndex === null || endIndex === null) {
+    return null;
+  }
   return { startIndex, endIndex };
 }
 
-/** Add an inclusive fixed-row index range to the mounted sidebar set. */
 function addEntryIndexRange(
   indices: Set<number>,
   startIndex: number,
@@ -65,14 +82,27 @@ function addEntryIndexRange(
   }
 }
 
-/** Return exact spacer height for an inclusive fixed-row index range. */
-function entryRangeHeight(startIndex: number, endIndex: number) {
-  return startIndex > endIndex ? 0 : (endIndex - startIndex + 1) * SIDEBAR_ROW_HEIGHT;
+/** Total height of the inclusive index range, computed from per-entry heights. */
+function entryRangeHeight(entryHeights: readonly number[], startIndex: number, endIndex: number) {
+  if (startIndex > endIndex) {
+    return 0;
+  }
+  let total = 0;
+  for (let index = startIndex; index <= endIndex; index += 1) {
+    total += entryHeights[index] ?? 0;
+  }
+  return total;
 }
 
-/** Build a sparse sidebar render plan that preserves exact scroll height with spacers. */
+/**
+ * Build a sparse sidebar render plan that preserves exact scroll height with spacers. Entry
+ * heights are caller-supplied so the sidebar's mix of single-row file entries and two-row file
+ * entries (file + per-hunk strip) can be virtualised correctly — strips and their owning file
+ * rows always mount together because they live on the same entry.
+ */
 export function buildSidebarRenderWindow({
   entries,
+  entryHeights,
   estimatedViewportRows = 32,
   overscanRows = 4,
   scrollTop,
@@ -80,6 +110,7 @@ export function buildSidebarRenderWindow({
   viewportHeight,
 }: {
   entries: SidebarEntry[];
+  entryHeights: readonly number[];
   estimatedViewportRows?: number;
   overscanRows?: number;
   scrollTop: number;
@@ -89,7 +120,7 @@ export function buildSidebarRenderWindow({
   const mountedIndices = new Set<number>();
   const effectiveViewportHeight =
     viewportHeight > 0 ? viewportHeight : Math.max(0, Math.floor(estimatedViewportRows));
-  const visibleRange = findVisibleEntryRange(entries.length, scrollTop, effectiveViewportHeight);
+  const visibleRange = findVisibleEntryRange(entryHeights, scrollTop, effectiveViewportHeight);
   const clampedOverscanRows = Math.max(0, Math.floor(overscanRows));
 
   if (visibleRange) {
@@ -117,7 +148,7 @@ export function buildSidebarRenderWindow({
   let bottomSpacerHeight = 0;
 
   const pushSpacer = (startIndex: number, endIndex: number) => {
-    const height = entryRangeHeight(startIndex, endIndex);
+    const height = entryRangeHeight(entryHeights, startIndex, endIndex);
     if (height <= 0) {
       return;
     }
@@ -154,9 +185,10 @@ export function buildSidebarRenderWindow({
     pushSpacer(cursor, entries.length - 1);
   }
 
-  // With no mounted rows, one spacer represents the full sidebar extent.
+  // With no mounted rows, one spacer represents the full sidebar extent so the scrollbox keeps
+  // its planned height.
   if (mountedEntryIndices.length === 0 && entries.length > 0) {
-    const fullHeight = entryRangeHeight(0, entries.length - 1);
+    const fullHeight = entryRangeHeight(entryHeights, 0, entries.length - 1);
     topSpacerHeight = fullHeight;
     bottomSpacerHeight = fullHeight;
   }

@@ -20,13 +20,9 @@ export function HunkFileNav({
   const statsWidth = Math.max(0, ...fileEntries.map((entry) => sidebarEntryStatsWidth(entry)));
   const textWidth = Math.max(1, width - 1);
 
-  // Drop hunk-strip entries here: the embeddable nav has no host-side review state to drive a
-  // per-hunk strip, so emitting them would yield empty rows. Files-only is the contract.
-  const visibleEntries = entries.filter((entry) => entry.kind !== "hunk-strip");
-
   return (
     <box style={{ width: "100%", flexDirection: "column", backgroundColor: resolvedTheme.panel }}>
-      {visibleEntries.map((entry) =>
+      {entries.map((entry) =>
         entry.kind === "group" ? (
           <FileGroupHeader
             key={entry.id}

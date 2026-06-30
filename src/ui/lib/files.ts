@@ -13,6 +13,9 @@ export interface FileListEntry {
   deletionsText: string | null;
   changeType: FileDiffMetadata["type"];
   isUntracked: boolean;
+  /** Hunk count for the file. The sidebar renders a per-hunk dot strip below the file row when
+   * this is greater than 1 and review tracking is active. */
+  hunkCount: number;
 }
 
 export interface FileGroupEntry {
@@ -21,15 +24,7 @@ export interface FileGroupEntry {
   label: string;
 }
 
-/** Per-hunk review-progress strip rendered directly beneath multi-hunk files in the sidebar. */
-export interface FileHunkStripEntry {
-  kind: "hunk-strip";
-  id: string;
-  fileId: string;
-  hunkCount: number;
-}
-
-export type SidebarEntry = FileListEntry | FileGroupEntry | FileHunkStripEntry;
+export type SidebarEntry = FileListEntry | FileGroupEntry;
 
 /** Build the filename-first label shown inside one sidebar row. */
 function sidebarFileName(file: DiffFile) {
@@ -195,20 +190,8 @@ export function buildSidebarEntries(files: DiffFile[]): SidebarEntry[] {
       deletionsText: formatSidebarStat("-", file.stats.deletions),
       changeType: file.metadata.type,
       isUntracked: file.isUntracked ?? false,
+      hunkCount: file.metadata.hunks.length,
     });
-
-    // Emit a per-hunk strip after the file row when the file has >1 hunk. Single-hunk files
-    // already convey their full review state via the inline `✓` badge — a one-dot strip would
-    // be visual noise.
-    const hunkCount = file.metadata.hunks.length;
-    if (hunkCount > 1) {
-      entries.push({
-        kind: "hunk-strip",
-        id: `${file.id}:hunk-strip`,
-        fileId: file.id,
-        hunkCount,
-      });
-    }
   });
 
   return entries;

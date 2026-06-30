@@ -16,13 +16,31 @@ function createEntries(ids: string[]): SidebarEntry[] {
           deletionsText: null,
           changeType: "change",
           isUntracked: false,
+          hunkCount: 1,
         },
   );
 }
 
-/** Sum mounted row and spacer heights from a sidebar render-window plan. */
-function renderedHeight(items: SidebarRenderWindowItem[]) {
-  return items.reduce((total, item) => total + (item.kind === "spacer" ? item.height : 1), 0);
+/** Default to 1-row entries for the tests in this suite; multi-row sidebar variants are
+ * exercised in dedicated cases below. */
+function uniformHeights(entries: SidebarEntry[]): number[] {
+  return entries.map(() => 1);
+}
+
+/** Sum mounted row and spacer heights from a sidebar render-window plan against the entry-height
+ * table. Pre-existing tests with uniform row heights default to one row per mounted entry; the
+ * variable-height test passes its own heights so the assertion stays exact. */
+function renderedHeight(
+  items: SidebarRenderWindowItem[],
+  entryHeights?: readonly number[],
+) {
+  return items.reduce((total, item) => {
+    if (item.kind === "spacer") {
+      return total + item.height;
+    }
+    const height = entryHeights?.[item.entryIndex] ?? 1;
+    return total + height;
+  }, 0);
 }
 
 /** Return a compact item shape for assertions. */
@@ -41,7 +59,12 @@ function itemSummary(items: SidebarRenderWindowItem[]) {
 
 describe("buildSidebarRenderWindow", () => {
   test("returns an empty plan when there are no rows", () => {
-    const plan = buildSidebarRenderWindow({ entries: [], scrollTop: 0, viewportHeight: 10 });
+    const plan = buildSidebarRenderWindow({
+      entries: [],
+      entryHeights: [],
+      scrollTop: 0,
+      viewportHeight: 10,
+    });
 
     expect(plan.items).toEqual([]);
     expect(plan.mountedEntryIndices).toEqual([]);
@@ -55,6 +78,7 @@ describe("buildSidebarRenderWindow", () => {
     const entries = createEntries(["file-0", "file-1", "file-2", "file-3", "file-4"]);
     const plan = buildSidebarRenderWindow({
       entries,
+      entryHeights: uniformHeights(entries),
       overscanRows: 0,
       scrollTop: 0,
       viewportHeight: 3,
@@ -78,6 +102,7 @@ describe("buildSidebarRenderWindow", () => {
     const entries = createEntries(["file-0", "file-1", "file-2", "file-3", "file-4"]);
     const plan = buildSidebarRenderWindow({
       entries,
+      entryHeights: uniformHeights(entries),
       overscanRows: 1,
       scrollTop: 3,
       viewportHeight: 2,
@@ -101,6 +126,7 @@ describe("buildSidebarRenderWindow", () => {
     const entries = createEntries(["file-0", "file-1", "file-2", "file-3", "file-4", "file-5"]);
     const plan = buildSidebarRenderWindow({
       entries,
+      entryHeights: uniformHeights(entries),
       overscanRows: 2,
       scrollTop: 2,
       viewportHeight: 1,
@@ -117,6 +143,7 @@ describe("buildSidebarRenderWindow", () => {
     const entries = createEntries(["file-0", "file-1", "file-2", "file-3", "file-4"]);
     const plan = buildSidebarRenderWindow({
       entries,
+      entryHeights: uniformHeights(entries),
       overscanRows: 0,
       scrollTop: 0,
       selectedFileId: "file-4",
@@ -137,6 +164,7 @@ describe("buildSidebarRenderWindow", () => {
     const entries = createEntries(["group:src", "file-1", "file-3"]);
     const plan = buildSidebarRenderWindow({
       entries,
+      entryHeights: uniformHeights(entries),
       overscanRows: 0,
       scrollTop: 0,
       selectedFileId: "file-9",
@@ -164,6 +192,7 @@ describe("buildSidebarRenderWindow", () => {
     ]);
     const plan = buildSidebarRenderWindow({
       entries,
+      entryHeights: uniformHeights(entries),
       overscanRows: 0,
       scrollTop: 1,
       selectedFileId: "file-4",
@@ -181,10 +210,36 @@ describe("buildSidebarRenderWindow", () => {
     expect(renderedHeight(plan.items)).toBe(entries.length);
   });
 
+  test("variable-height entries collapse multi-row file rows into a single mounted entry", () => {
+    // file-1 owns a 2-row footprint (file row + hunk strip). The mount and scroll math must
+    // treat them as one entry so the strip is never split from its file row by virtualisation.
+    const entries = createEntries(["file-0", "file-1", "file-2"]);
+    const entryHeights = [1, 2, 1];
+    const plan = buildSidebarRenderWindow({
+      entries,
+      entryHeights,
+      overscanRows: 0,
+      scrollTop: 1,
+      viewportHeight: 2,
+    });
+
+    // The viewport at scrollTop=1 covers rows 1..2 which fall inside file-1's two-row entry.
+    expect(plan.mountedEntryIndices).toEqual([1]);
+    expect(plan.visibleStartIndex).toBe(1);
+    expect(plan.visibleEndIndex).toBe(1);
+    expect(plan.topSpacerHeight).toBe(1);
+    expect(plan.bottomSpacerHeight).toBe(1);
+    // Total spacer + mounted height equals the sum of entry heights.
+    expect(renderedHeight(plan.items, entryHeights)).toBe(
+      entryHeights.reduce((sum, height) => sum + height, 0),
+    );
+  });
+
   test("preserves total height as one spacer when the viewport is beyond the rows", () => {
     const entries = createEntries(["file-0", "file-1"]);
     const plan = buildSidebarRenderWindow({
       entries,
+      entryHeights: uniformHeights(entries),
       overscanRows: 0,
       scrollTop: 99,
       viewportHeight: 10,

@@ -58,7 +58,7 @@ export function hunkLineRange(hunk: Hunk) {
 }
 
 /** Find the diff file matching one current or previous path. */
-export function findDiffFileByPath(files: DiffFile[], filePath: string) {
+export function findDiffFileByPath(files: readonly DiffFile[], filePath: string) {
   return files.find((file) => file.path === filePath || file.previousPath === filePath);
 }
 

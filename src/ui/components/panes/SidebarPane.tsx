@@ -7,12 +7,24 @@ import type { AppTheme } from "../../themes";
 import { FileGroupHeader, FileListItem } from "./FileListItem";
 import { HunkStripRow } from "./HunkStripRow";
 
-const EMPTY_REVIEWED_HUNKS: ReadonlySet<string> = new Set();
+/**
+ * Compute the vertical row count occupied by a sidebar entry. File rows are 1 row tall by
+ * default but gain a second row when review tracking is active (we have a non-empty
+ * `reviewedHunks` Set) and the file has more than one hunk — that's where the per-hunk strip
+ * goes. Co-locating this with the renderer guarantees the windowing math and the visual layout
+ * always agree, so a virtualisation pass can never split a file row from its hunk strip.
+ */
+function entryRowCount(entry: SidebarEntry, reviewModeOn: boolean): number {
+  if (entry.kind === "file" && reviewModeOn && entry.hunkCount > 1) {
+    return 2;
+  }
+  return 1;
+}
 
 /** Render the file navigation sidebar. */
 export function SidebarPane({
   entries,
-  reviewedHunks = EMPTY_REVIEWED_HUNKS,
+  reviewedHunks,
   reviewProgressByFileId = EMPTY_REVIEW_PROGRESS_BY_FILE_ID,
   scrollRef,
   selectedFileId,
@@ -26,6 +38,7 @@ export function SidebarPane({
   onSelectHunk,
 }: {
   entries: SidebarEntry[];
+  /** When undefined, review tracking is off and hunk strips are not rendered. */
   reviewedHunks?: ReadonlySet<string>;
   reviewProgressByFileId?: Record<string, FileReviewProgress>;
   scrollRef: RefObject<ScrollBoxRenderable | null>;
@@ -40,24 +53,44 @@ export function SidebarPane({
   onSelectHunk?: (fileId: string, hunkIndex: number) => void;
 }) {
   const [scrollViewport, setScrollViewport] = useState({ top: 0, height: 0 });
-  const fileEntries = entries.filter((entry) => entry.kind === "file");
-  const statsWidth = Math.max(
-    0,
-    ...fileEntries.map((entry) =>
-      sidebarEntryStatsWidth(entry, reviewProgressByFileId[entry.id]),
-    ),
+  const reviewModeOn = reviewedHunks !== undefined;
+  const fileEntries = useMemo(
+    () => entries.filter((entry) => entry.kind === "file"),
+    [entries],
+  );
+  const statsWidth = useMemo(
+    () =>
+      Math.max(
+        0,
+        ...fileEntries.map((entry) =>
+          sidebarEntryStatsWidth(entry, reviewProgressByFileId[entry.id]),
+        ),
+      ),
+    [fileEntries, reviewProgressByFileId],
+  );
+  const entryHeights = useMemo(
+    () => entries.map((entry) => entryRowCount(entry, reviewModeOn)),
+    [entries, reviewModeOn],
   );
   const renderWindow = useMemo(
     () =>
       buildSidebarRenderWindow({
         entries,
+        entryHeights,
         estimatedViewportRows,
         overscanRows: 4,
         scrollTop: scrollViewport.top,
         selectedFileId,
         viewportHeight: scrollViewport.height,
       }),
-    [entries, estimatedViewportRows, scrollViewport.height, scrollViewport.top, selectedFileId],
+    [
+      entries,
+      entryHeights,
+      estimatedViewportRows,
+      scrollViewport.height,
+      scrollViewport.top,
+      selectedFileId,
+    ],
   );
 
   useEffect(() => {
@@ -159,33 +192,33 @@ export function SidebarPane({
                 />
               );
             }
-            if (entry.kind === "hunk-strip") {
-              const isSelected = entry.fileId === selectedFileId;
-              return (
-                <HunkStripRow
-                  key={entry.id}
-                  fileId={entry.fileId}
-                  hunkCount={entry.hunkCount}
+
+            const isSelected = entry.id === selectedFileId;
+            const showHunkStrip = reviewModeOn && entry.hunkCount > 1;
+            return (
+              <box key={entry.id} style={{ width: "100%", flexDirection: "column" }}>
+                <FileListItem
+                  entry={entry}
+                  reviewBadge={reviewProgressByFileId[entry.id]}
                   selected={isSelected}
-                  selectedHunkIndex={isSelected ? (selectedHunkIndex ?? -1) : -1}
-                  reviewedHunks={reviewedHunks}
+                  statsWidth={statsWidth}
                   textWidth={textWidth}
                   theme={theme}
-                  onSelectHunk={(hunkIndex) => onSelectHunk?.(entry.fileId, hunkIndex)}
+                  onSelectFile={onSelectFile}
                 />
-              );
-            }
-            return (
-              <FileListItem
-                key={entry.id}
-                entry={entry}
-                reviewBadge={reviewProgressByFileId[entry.id]}
-                selected={entry.id === selectedFileId}
-                statsWidth={statsWidth}
-                textWidth={textWidth}
-                theme={theme}
-                onSelectFile={onSelectFile}
-              />
+                {showHunkStrip && reviewedHunks ? (
+                  <HunkStripRow
+                    fileId={entry.id}
+                    hunkCount={entry.hunkCount}
+                    selected={isSelected}
+                    selectedHunkIndex={isSelected ? (selectedHunkIndex ?? -1) : -1}
+                    reviewedHunks={reviewedHunks}
+                    textWidth={textWidth}
+                    theme={theme}
+                    onSelectHunk={(hunkIndex) => onSelectHunk?.(entry.id, hunkIndex)}
+                  />
+                ) : null}
+              </box>
             );
           })}
         </box>
