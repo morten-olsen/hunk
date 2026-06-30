@@ -9,6 +9,7 @@ Hunk is a review-first terminal diff viewer for agent-authored changesets, built
 - multi-file review stream with sidebar navigation
 - inline AI and agent annotations beside the code
 - split, stack, and responsive auto layouts
+- opt-in review mode (`Shift-R`) for tracking which hunks have been reviewed
 - watch mode for auto-reloading file and Git-backed reviews
 - keyboard, mouse, pager, and Git difftool support
 

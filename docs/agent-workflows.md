@@ -113,6 +113,24 @@ hunk session comment clear --repo . --all --yes # also clears human `c` notes
 
 Agents can remove or bulk-clear human notes for cleanup, but cannot create or edit them through the session CLI.
 
+### Track review progress
+
+As you walk the user through a changeset, mark hunks and files reviewed so the sidebar fills in:
+
+```bash
+hunk session mark-reviewed --repo . --file src/App.tsx --hunk 2
+hunk session mark-reviewed --repo . --file src/App.tsx           # whole file
+hunk session unmark-reviewed --repo . --file src/App.tsx --hunk 2
+hunk session unmark-reviewed --repo . --file src/App.tsx         # whole file
+```
+
+- `--file` is required; `--hunk <n>` is 1-based and omitted means "every hunk in the file"
+- marking the last hunk of a file (or the whole file) auto-collapses it in the diff pane
+- unmarking the whole file expands it again
+- navigating into a collapsed file via `hunk session navigate` auto-uncollapses it without losing the reviewed state
+- review state is session-only (lives in memory; closing Hunk forgets it)
+- the user sees the per-hunk dot strip and progress chip only when they enable review mode in the UI (`Shift-R`). State you write while review mode is off is preserved and becomes visible the moment they enable it.
+
 ## Session targeting
 
 Most commands can target the live session in a few ways:
@@ -145,3 +163,4 @@ For a compact real example, see [`examples/3-agent-review-demo/agent-context.jso
 - only add `--include-patch` when the raw patch is actually needed
 - use `comment add` for one-off notes and `comment apply` for batches
 - prefer `--repo` over `--session-path` unless you have a specific advanced reload case
+- mark hunks reviewed as you narrate through them so the sidebar fills in and the user can see exactly what you have already covered

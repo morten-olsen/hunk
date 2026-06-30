@@ -115,7 +115,7 @@ hunk session comment clear --repo . --yes [--file README.md]
 
 ### Tracking review progress
 
-Mark hunks or whole files reviewed as the user finishes reading them. Reviewed state is session-only (in memory) and feeds the sidebar progress badge; a file with every hunk reviewed auto-collapses in the main pane until focus returns to it.
+Mark hunks or whole files reviewed as the user finishes reading them. Reviewed state is session-only (in memory) and drives Hunk's review UI: a per-hunk dot strip and `n/N reviewed` chip on each file header, a matching strip below each multi-hunk file in the sidebar (with the current hunk wrapped in `[ ]`), and a `▸ reviewed — Shift-C to expand` placeholder for files where every hunk has been reviewed.
 
 ```bash
 hunk session mark-reviewed --repo . --file src/App.tsx --hunk 2
@@ -129,6 +129,8 @@ hunk session unmark-reviewed --repo . --file src/App.tsx         # whole file
 - Unmarking the whole file expands it again so the user can re-inspect
 - Navigating into a collapsed file via `hunk session navigate` auto-uncollapses it; reviewed state is preserved
 - `--json` returns the per-file reviewed counts so you can decide what to mark next
+
+The review UI is gated by review mode (the user enables it with `Shift-R`). State you write while the user has review mode off is preserved in memory and becomes visible the moment they enable it — but if the user reports "I marked things and saw nothing," the first thing to check is whether they pressed `Shift-R`.
 
 When narrating a review, mark progress as you cover each section so the user can see the sidebar fill in. Avoid pre-marking everything at the start — the visual goal is "what is still left to look at."
 

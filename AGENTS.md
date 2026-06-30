@@ -95,6 +95,8 @@ CLI input
 - If a local sidecar is present, its file order is intentional, but the visible note UI should stay hunk-note driven rather than showing generic file or changeset explainer cards.
 - `hunk diff` working-tree reviews include untracked files by default. Use `--exclude-untracked` if you explicitly want tracked changes only.
 - Agents review via `skills/hunk-review/SKILL.md` using `hunk session *` commands; do not run interactive TUI commands directly.
+- Review tracking is opt-in via `Shift-R`. The default diff view shows no review chrome (no progress chips, dot strips, sidebar hunk strips, or collapsed placeholders). Do not regrow chrome into the always-on path — features that depend on reviewed state belong behind the same mode gate.
+- `src/ui/hooks/useReviewTracking.ts` is the single source of truth for review-tracking state. The visible `collapsedFiles` set is *derived* from `(reviewedHunks, collapseIntents)` — never reintroduce parallel imperative collapse state with multiple writers. Per-hunk reviewed state, the agent CLI bridge, the auto-uncollapse layout effect, and the keyboard toggle handlers all live in that one hook.
 
 ## commands
 
