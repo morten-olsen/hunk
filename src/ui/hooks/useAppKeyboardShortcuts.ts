@@ -34,44 +34,19 @@ function isLowercaseGKey(key: KeyEvent) {
   );
 }
 
-/** Detect an unmodified uppercase G keypress. */
-function isUppercaseGKey(key: KeyEvent) {
-  return (
-    (key.sequence === "G" && !key.option && !key.ctrl && !key.meta) ||
-    (key.name === "g" && key.shift && !key.option && !key.ctrl && !key.meta)
-  );
-}
-
-/** Detect Shift-M without stealing the lowercase hunk metadata toggle. */
-function isUppercaseMKey(key: KeyEvent) {
-  return (
-    (key.sequence === "M" && !key.option && !key.ctrl && !key.meta) ||
-    (key.name === "m" && key.shift && !key.option && !key.ctrl && !key.meta)
-  );
-}
-
-/** Detect Shift-V without stealing the lowercase mark-hunk-reviewed shortcut. */
-function isUppercaseVKey(key: KeyEvent) {
-  return (
-    (key.sequence === "V" && !key.option && !key.ctrl && !key.meta) ||
-    (key.name === "v" && key.shift && !key.option && !key.ctrl && !key.meta)
-  );
-}
-
-/** Detect Shift-C — keeps the lowercase create-review-note shortcut (`c`) intact. */
-function isUppercaseCKey(key: KeyEvent) {
-  return (
-    (key.sequence === "C" && !key.option && !key.ctrl && !key.meta) ||
-    (key.name === "c" && key.shift && !key.option && !key.ctrl && !key.meta)
-  );
-}
-
-/** Detect Shift-R — keeps the lowercase refresh shortcut (`r`) intact. */
-function isUppercaseRKey(key: KeyEvent) {
-  return (
-    (key.sequence === "R" && !key.option && !key.ctrl && !key.meta) ||
-    (key.name === "r" && key.shift && !key.option && !key.ctrl && !key.meta)
-  );
+/**
+ * Detect an unmodified shift+letter keypress. Some terminals deliver shifted letters as
+ * `{name: "<lower>", sequence: "<UPPER>", shift: true}`; others use `shift: false` with just the
+ * uppercase sequence. Both forms map here so consumers always see one canonical predicate per
+ * shortcut, without consumers having to know which terminal flavor they're on.
+ */
+function isUppercaseKey(key: KeyEvent, letter: string) {
+  if (key.option || key.ctrl || key.meta) {
+    return false;
+  }
+  const upper = letter.toUpperCase();
+  const lower = letter.toLowerCase();
+  return key.sequence === upper || (key.name === lower && key.shift);
 }
 
 export interface UseAppKeyboardShortcutsOptions {
@@ -183,7 +158,7 @@ export function useAppKeyboardShortcuts({
   themeSelectorOpenRef.current = themeSelectorOpen;
 
   const resolveJumpShortcut = (key: KeyEvent): JumpShortcut | null => {
-    if (isUppercaseGKey(key)) {
+    if (isUppercaseKey(key, "g")) {
       return "bottom";
     }
 
@@ -466,12 +441,12 @@ export function useAppKeyboardShortcuts({
     // letters as `{name: "<lower>", sequence: "<UPPER>", shift: false}`; without these early
     // branches the lowercase handlers below (create-review-note, refresh) would consume the
     // keypress first.
-    if (isUppercaseCKey(key)) {
+    if (isUppercaseKey(key, "c")) {
       runAndCloseMenu(toggleSelectedFileCollapsed);
       return;
     }
 
-    if (isUppercaseRKey(key)) {
+    if (isUppercaseKey(key, "r")) {
       runAndCloseMenu(toggleReviewMode);
       return;
     }
@@ -576,7 +551,7 @@ export function useAppKeyboardShortcuts({
       return;
     }
 
-    if (isUppercaseMKey(key)) {
+    if (isUppercaseKey(key, "m")) {
       runAndCloseMenu(toggleMenuBar);
       return;
     }
@@ -588,7 +563,7 @@ export function useAppKeyboardShortcuts({
 
     // Review tracking. Order matters: check Shift-V before lowercase v so shift+v never falls
     // through to the per-hunk toggle.
-    if (isUppercaseVKey(key)) {
+    if (isUppercaseKey(key, "v")) {
       runAndCloseMenu(toggleSelectedFileReviewed);
       return;
     }

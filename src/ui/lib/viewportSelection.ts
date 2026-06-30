@@ -50,13 +50,12 @@ function findNearestHunkIndexAtBodyOffset(
 /**
  * Compute the row that the cursor should follow as the viewport scrolls.
  *
- * Pure "centered" tracking (`scrollTop + viewportHeight / 2`) traps the cursor in the middle of
- * the screen, making the top and bottom `viewportHeight / 2` rows of content unreachable — the
- * first few hunks of the first file and the last few hunks of the last file can never be selected
- * via scrolling. This function shifts the cursor toward the nearer content edge so every row is
- * reachable: at the very top the cursor rides the top of the view, in the middle it stays
- * centered, and near the bottom it rides the bottom of the view. Smooth and monotonic across all
- * scroll positions.
+ * Linearly interpolates the cursor's offset within the viewport from `0` (when fully scrolled up)
+ * to `viewportHeight - 1` (when fully scrolled down). The midpoint scroll position naturally
+ * produces an offset equal to `floor((viewportHeight - 1) / 2)`, so the user still gets the
+ * familiar "centered" feel through the bulk of the document while the cursor can reach every
+ * content row at the edges — including the very first and very last hunk. The mapping is
+ * monotonic and free of the row gaps that a piecewise ramp formula produces at zone boundaries.
  */
 export function computeViewportCursorRow(
   scrollTop: number,
@@ -67,28 +66,18 @@ export function computeViewportCursorRow(
     return Math.max(0, scrollTop);
   }
 
-  // When the entire content fits in the viewport, the cursor naturally belongs at the top.
+  // When the entire content fits in the viewport, the cursor naturally belongs at the top — the
+  // user cannot scroll, so there is no monotonic mapping to maintain.
   if (totalContentHeight <= viewportHeight) {
     return Math.max(0, scrollTop);
   }
 
-  const halfViewport = Math.floor((viewportHeight - 1) / 2);
-  const distanceFromTop = Math.max(0, scrollTop);
-  const distanceFromBottom = Math.max(0, totalContentHeight - scrollTop - viewportHeight);
-
-  // Near the top edge: cursor offset within the view shrinks as we approach scrollTop = 0, so
-  // when fully scrolled up the cursor sits at row 0 of the content.
-  if (distanceFromTop < halfViewport) {
-    return scrollTop + distanceFromTop;
-  }
-  // Near the bottom edge: cursor offset within the view grows toward (viewportHeight - 1) as we
-  // approach the document end, keeping the final hunks selectable.
-  if (distanceFromBottom < halfViewport) {
-    return scrollTop + (viewportHeight - 1 - distanceFromBottom);
-  }
-
-  // Comfortable middle: stay centered.
-  return scrollTop + halfViewport;
+  const clampedScrollTop = Math.max(0, Math.min(scrollTop, totalContentHeight - viewportHeight));
+  const maxScrollTop = totalContentHeight - viewportHeight;
+  const offsetFromViewportTop = Math.round(
+    (clampedScrollTop * (viewportHeight - 1)) / maxScrollTop,
+  );
+  return clampedScrollTop + offsetFromViewportTop;
 }
 
 /** Resolve the file and hunk nearest the current review viewport cursor. */

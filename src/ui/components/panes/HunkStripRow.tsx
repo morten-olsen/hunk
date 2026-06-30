@@ -1,9 +1,6 @@
 import { memo } from "react";
-import { diffHunkId } from "../../lib/ids";
 import type { AppTheme } from "../../themes";
-
-const REVIEWED_DOT = "●";
-const UNREVIEWED_DOT = "○";
+import { HunkDots, measureHunkDotsWidth } from "./HunkDots";
 
 interface HunkStripRowProps {
   fileId: string;
@@ -22,10 +19,9 @@ interface HunkStripRowProps {
 /**
  * Render the per-hunk review-progress strip directly beneath a file row in the sidebar.
  *
- * Each hunk gets its own colored dot so reviewed vs unreviewed state maps 1:1 to a position in
- * the row. When this file is the active selection, the currently-focused hunk's dot wears the
- * accent color and is bracketed so the user can see where the cursor is and which dot a click
- * would target.
+ * The dot rendering itself lives in {@link HunkDots} so it can stay 1:1 with the in-stream file
+ * header. This component owns only the sidebar-specific wrapper: row background, accent rail when
+ * selected, and an ellipsis when the dot strip is too wide to fit the sidebar text column.
  */
 function HunkStripRowComponent({
   fileId,
@@ -39,12 +35,16 @@ function HunkStripRowComponent({
   onSelectHunk,
 }: HunkStripRowProps) {
   const rowBackground = selected ? theme.panelAlt : theme.panel;
-  // The current-hunk bracket adds 2 visible characters around the focused dot; reserve them up
-  // front so the strip never overflows the sidebar text column.
-  const currentBracketCost = selected && selectedHunkIndex >= 0 ? 2 : 0;
-  const maxDots = Math.max(0, textWidth - currentBracketCost);
-  const visibleCount = Math.min(hunkCount, Math.max(0, maxDots));
-  const truncated = visibleCount < hunkCount;
+  const effectiveSelectedHunkIndex = selected ? selectedHunkIndex : -1;
+  // Drop the strip when it cannot fit. We use the same width measurement HunkDots renders by,
+  // so what the sidebar shows matches what would have been painted to the cell.
+  const dotsWidth = measureHunkDotsWidth(
+    hunkCount,
+    reviewedHunks,
+    effectiveSelectedHunkIndex,
+    Number.MAX_SAFE_INTEGER,
+  );
+  const fits = dotsWidth > 0 && dotsWidth <= textWidth;
 
   return (
     <box
@@ -71,25 +71,20 @@ function HunkStripRowComponent({
           backgroundColor: rowBackground,
         }}
       >
-        {Array.from({ length: visibleCount }, (_, index) => {
-          const reviewed = reviewedHunks.has(diffHunkId(fileId, index));
-          const current = selected && index === selectedHunkIndex;
-          const char = reviewed ? REVIEWED_DOT : UNREVIEWED_DOT;
-          const dotColor = current ? theme.text : reviewed ? theme.fileNew : theme.muted;
-
-          return (
-            <box
-              key={index}
-              style={{ height: 1, flexDirection: "row", backgroundColor: rowBackground }}
-              onMouseUp={() => onSelectHunk(index)}
-            >
-              {current ? <text fg={theme.accent}>[</text> : null}
-              <text fg={dotColor}>{char}</text>
-              {current ? <text fg={theme.accent}>]</text> : null}
-            </box>
-          );
-        })}
-        {truncated ? <text fg={theme.muted}>…</text> : null}
+        {fits ? (
+          <HunkDots
+            fileId={fileId}
+            hunkCount={hunkCount}
+            reviewedHunks={reviewedHunks}
+            selectedHunkIndex={effectiveSelectedHunkIndex}
+            maxHunks={Number.MAX_SAFE_INTEGER}
+            backgroundColor={rowBackground}
+            theme={theme}
+            onSelectHunk={onSelectHunk}
+          />
+        ) : (
+          <text fg={theme.muted}>…</text>
+        )}
       </box>
     </box>
   );

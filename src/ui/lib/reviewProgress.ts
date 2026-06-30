@@ -1,5 +1,8 @@
 import type { DiffFile } from "../../core/types";
-import { diffHunkId } from "./ids";
+import { diffHunkId, fileIdFromHunkId } from "./ids";
+
+/** Stable empty value used to mask the per-file progress map when review mode is off. */
+export const EMPTY_REVIEW_PROGRESS_BY_FILE_ID: Record<string, FileReviewProgress> = {};
 
 /** Per-file review progress summary derived from the global reviewed-hunk set. */
 export interface FileReviewProgress {
@@ -62,11 +65,18 @@ export function fileHunkIds(file: DiffFile): string[] {
   return file.metadata.hunks.map((_, index) => diffHunkId(file.id, index));
 }
 
-/** Build the set of stale (no longer present) file ids when the file list changes. */
+/**
+ * Drop ids whose owning file no longer exists in `files`. The optional `extractOwningFileId`
+ * lets callers prune a hunk-keyed set (where each id encodes both a file and a hunk index) by
+ * teaching the helper how to extract the file portion. Returning `null` from the extractor means
+ * "this id doesn't belong to any tracked file" and the id is treated as stale.
+ *
+ * Returns `null` when nothing changed so callers can preserve React.useState identity.
+ */
 export function pruneIdsAbsentFromFiles(
   ids: ReadonlySet<string>,
   files: readonly DiffFile[],
-  extractIdPrefix?: (id: string) => string,
+  extractOwningFileId?: (id: string) => string | null,
 ): Set<string> | null {
   if (ids.size === 0) {
     return null;
@@ -76,8 +86,8 @@ export function pruneIdsAbsentFromFiles(
   let stale = false;
   const next = new Set<string>();
   for (const id of ids) {
-    const owningFileId = extractIdPrefix ? extractIdPrefix(id) : id;
-    if (validFileIds.has(owningFileId)) {
+    const owningFileId = extractOwningFileId ? extractOwningFileId(id) : id;
+    if (owningFileId !== null && validFileIds.has(owningFileId)) {
       next.add(id);
     } else {
       stale = true;
@@ -86,13 +96,9 @@ export function pruneIdsAbsentFromFiles(
   return stale ? next : null;
 }
 
-/** Extract the file id portion from a diffHunkId-style key. */
-export function fileIdFromHunkId(hunkId: string): string {
-  // diffHunkId format: `diff-hunk:${fileId}:${hunkIndex}`. Strip the prefix and trailing index.
-  const withoutPrefix = hunkId.startsWith("diff-hunk:") ? hunkId.slice("diff-hunk:".length) : hunkId;
-  const lastColon = withoutPrefix.lastIndexOf(":");
-  return lastColon < 0 ? withoutPrefix : withoutPrefix.slice(0, lastColon);
-}
+// Re-export so callers that previously imported `fileIdFromHunkId` from here keep working;
+// the canonical definition lives in `./ids` next to `diffHunkId`.
+export { fileIdFromHunkId };
 
 /** Result of applying one reviewed-state mutation: the next set plus derived counts. */
 export interface AppliedReviewedChange {

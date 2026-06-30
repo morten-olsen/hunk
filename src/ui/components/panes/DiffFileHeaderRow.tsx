@@ -1,9 +1,9 @@
 import type { DiffFile } from "../../../core/types";
 import { fileLabelParts } from "../../lib/files";
-import { diffHunkId } from "../../lib/ids";
 import type { FileReviewProgress } from "../../lib/reviewProgress";
 import { fitText } from "../../lib/text";
 import type { AppTheme } from "../../themes";
+import { HunkDots, measureHunkDotsWidth } from "./HunkDots";
 
 interface DiffFileHeaderRowProps {
   file: DiffFile;
@@ -16,33 +16,6 @@ interface DiffFileHeaderRowProps {
   reviewedHunks?: ReadonlySet<string>;
   theme: AppTheme;
   onSelect?: () => void;
-}
-
-const REVIEWED_DOT = "●";
-const UNREVIEWED_DOT = "○";
-/** Maximum hunks before we drop the per-hunk dot strip and fall back to just the count. */
-const MAX_HUNKS_FOR_DOT_STRIP = 15;
-
-/**
- * Build per-hunk dot data for a file. Returns null when there are no hunks or too many to fit
- * inline; otherwise returns one entry per hunk so the renderer can color reviewed and unreviewed
- * dots differently (the visual contrast that makes the strip glanceable).
- */
-function reviewedDotData(
-  file: DiffFile,
-  reviewedHunks: ReadonlySet<string> | undefined,
-): Array<{ char: string; reviewed: boolean }> | null {
-  const total = file.metadata.hunks.length;
-  if (!reviewedHunks || total === 0 || total > MAX_HUNKS_FOR_DOT_STRIP) {
-    return null;
-  }
-
-  const data: Array<{ char: string; reviewed: boolean }> = [];
-  for (let index = 0; index < total; index += 1) {
-    const reviewed = reviewedHunks.has(diffHunkId(file.id, index));
-    data.push({ char: reviewed ? REVIEWED_DOT : UNREVIEWED_DOT, reviewed });
-  }
-  return data;
 }
 
 /** Build the short reviewed-progress chip shown next to the file name. */
@@ -80,19 +53,16 @@ export function DiffFileHeaderRow({
   const deletionsText = `-${file.stats.deletions}`;
   const { filename, stateLabel } = fileLabelParts(file);
   const reviewedChip = reviewedChipText(reviewProgress, isCollapsed);
-  const dots = reviewedDotData(file, reviewedHunks);
   // Reserve space for the chip up front so the filename truncates around it instead of being
-  // shoved off-screen by long progress strings on narrow terminals. The dot strip costs one extra
-  // leading space plus two extra characters for the current-hunk `[` and `]` brackets when this
-  // file is the active selection.
+  // shoved off-screen by long progress strings on narrow terminals. The dot strip width comes
+  // straight from the shared measurement helper so what we reserve matches what is painted.
   const reviewedChipWidth = reviewedChip ? reviewedChip.length + 1 : 0;
-  const showCurrentHunkMarker = Boolean(
-    dots && selectedHunkIndex >= 0 && selectedHunkIndex < dots.length,
-  );
-  const dotStripWidth = dots ? dots.length + 1 + (showCurrentHunkMarker ? 2 : 0) : 0;
+  const hunkCount = file.metadata.hunks.length;
+  const dotsWidth = measureHunkDotsWidth(hunkCount, reviewedHunks, selectedHunkIndex);
+  const dotsLeadingSpace = dotsWidth > 0 ? 1 : 0;
   const filenameWidth = Math.max(
     1,
-    headerLabelWidth - (stateLabel?.length ?? 0) - reviewedChipWidth - dotStripWidth,
+    headerLabelWidth - (stateLabel?.length ?? 0) - reviewedChipWidth - dotsWidth - dotsLeadingSpace,
   );
   const fullyReviewed = Boolean(reviewProgress?.fullyReviewed);
   const filenameColor = fullyReviewed ? theme.muted : theme.text;
@@ -116,27 +86,17 @@ export function DiffFileHeaderRow({
       <box style={{ flexDirection: "row" }}>
         <text fg={filenameColor}>{fitText(filename, filenameWidth)}</text>
         {stateLabel && <text fg={theme.muted}>{stateLabel}</text>}
-        {dots && (
+        {dotsWidth > 0 && (
           <>
             <text fg={theme.muted}> </text>
-            {dots.map((dot, index) => {
-              const current = showCurrentHunkMarker && index === selectedHunkIndex;
-              const dotColor = current
-                ? theme.text
-                : dot.reviewed
-                  ? theme.fileNew
-                  : theme.muted;
-              return (
-                <box
-                  key={index}
-                  style={{ height: 1, flexDirection: "row", backgroundColor: theme.panel }}
-                >
-                  {current ? <text fg={theme.accent}>[</text> : null}
-                  <text fg={dotColor}>{dot.char}</text>
-                  {current ? <text fg={theme.accent}>]</text> : null}
-                </box>
-              );
-            })}
+            <HunkDots
+              fileId={file.id}
+              hunkCount={hunkCount}
+              reviewedHunks={reviewedHunks}
+              selectedHunkIndex={selectedHunkIndex}
+              backgroundColor={theme.panel}
+              theme={theme}
+            />
           </>
         )}
         {reviewedChip && <text fg={chipColor}> {reviewedChip}</text>}

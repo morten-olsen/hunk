@@ -46,7 +46,7 @@ import {
   type FileSectionLayout,
 } from "../../lib/fileSectionLayout";
 import { diffHunkId, diffSectionId } from "../../lib/ids";
-import type { FileReviewProgress } from "../../lib/reviewProgress";
+import { EMPTY_REVIEW_PROGRESS_BY_FILE_ID, type FileReviewProgress } from "../../lib/reviewProgress";
 import { findViewportCenteredHunkTarget } from "../../lib/viewportSelection";
 import { VIEWPORT_READ_COALESCE_MS } from "../../lib/viewportTiming";
 import {
@@ -171,7 +171,6 @@ const EMPTY_EXPANDED_GAP_KEYS: ReadonlySet<string> = new Set();
 const EMPTY_EXPANDED_GAPS_BY_FILE_ID: Record<string, ReadonlySet<string>> = {};
 const EMPTY_SOURCE_STATUS_BY_FILE_ID: Record<string, FileSourceStatus> = {};
 const EMPTY_COLLAPSED_FILE_IDS: ReadonlySet<string> = new Set();
-const EMPTY_REVIEW_PROGRESS_BY_FILE_ID: Record<string, FileReviewProgress> = {};
 const NOOP_TOGGLE_GAP = () => {};
 
 /** Render the main multi-file review stream. */

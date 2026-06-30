@@ -1,13 +1,12 @@
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { sidebarEntryStatsWidth, type SidebarEntry } from "../../lib/files";
-import type { FileReviewProgress } from "../../lib/reviewProgress";
+import { EMPTY_REVIEW_PROGRESS_BY_FILE_ID, type FileReviewProgress } from "../../lib/reviewProgress";
 import { buildSidebarRenderWindow } from "../../lib/sidebarRenderWindow";
 import type { AppTheme } from "../../themes";
 import { FileGroupHeader, FileListItem } from "./FileListItem";
 import { HunkStripRow } from "./HunkStripRow";
 
-const EMPTY_REVIEW_PROGRESS_BY_FILE_ID: Record<string, FileReviewProgress> = {};
 const EMPTY_REVIEWED_HUNKS: ReadonlySet<string> = new Set();
 
 /** Render the file navigation sidebar. */

@@ -51,6 +51,7 @@ import {
   applyReviewedChange,
   buildReviewProgressByFileId,
   computeFileReviewProgress,
+  EMPTY_REVIEW_PROGRESS_BY_FILE_ID,
   fileHunkIds,
   fileIdFromHunkId,
   pruneIdsAbsentFromFiles,
@@ -68,12 +69,12 @@ type ThemeSelectorState = {
 };
 
 const FAST_CODE_HORIZONTAL_SCROLL_COLUMNS = 8;
-// Stable empty references used to mask review-tracking state when review mode is off. Module-level
-// so DiffSection's memo comparator can still skip re-renders by reference equality across mode
-// toggles. `reviewedHunks` is masked by passing `undefined` instead of an empty Set so the file
-// header's dot-strip predicate can tell "review tracking off" apart from "0 hunks reviewed".
+// Stable empty reference used to mask collapsedFiles when review mode is off. Co-located with
+// the other module-level sentinels in case more arrive. `reviewedHunks` is masked by passing
+// `undefined` instead of an empty Set so the file header's dot-strip predicate can tell "review
+// tracking off" apart from "0 hunks reviewed". The empty progress map is re-exported from
+// `reviewProgress.ts` so SidebarPane / DiffPane / App.tsx all share one identity.
 const EMPTY_COLLAPSED_FILES: ReadonlySet<string> = new Set();
-const EMPTY_REVIEW_PROGRESS_BY_FILE_ID: Record<string, FileReviewProgress> = {};
 
 const LazyAgentSkillDialog = lazy(async () => ({
   default: (await import("./components/chrome/AgentSkillDialog")).AgentSkillDialog,
@@ -369,59 +370,75 @@ export function App({
    * old scroll offset. selectFile with alignFileHeaderTop bumps the topAlign request id that
    * DiffPane watches; the auto-uncollapse useLayoutEffect ignores it because the file id is
    * unchanged, so explicit collapses survive the scroll restoration.
+   *
+   * Preserves the caller's current hunk position. Passing `0` here would silently snap the user
+   * back to hunk 0 on every collapse transition — a real loss when the user just marked hunk 5
+   * reviewed and the file auto-collapsed.
    */
   const anchorViewportToFile = useCallback(
-    (fileId: string) => {
-      review.selectFile(fileId, 0, { alignFileHeaderTop: true });
+    (fileId: string, hunkIndex: number) => {
+      review.selectFile(fileId, hunkIndex, { alignFileHeaderTop: true });
     },
     [review.selectFile],
   );
 
-  /** Toggle reviewed state for the currently selected hunk. */
-  const toggleSelectedHunkReviewed = useCallback(() => {
+  /**
+   * Precondition shared by every keyboard review-tracking action: review mode must be enabled
+   * and a file must be selected. Returns the selected DiffFile when allowed to proceed, or
+   * `null` after surfacing the relevant notice. Co-locating the disabled-notice copy and the
+   * gate logic here keeps the three toggle handlers from drifting in either the text or the
+   * order of checks.
+   */
+  const requireReviewModeAndFile = useCallback((): DiffFile | null => {
     if (!reviewMode) {
       showSessionNotice("Review mode is off. Press Shift-R to enable.");
-      return;
+      return null;
     }
     if (!selectedFile) {
       showSessionNotice("No file selected.");
+      return null;
+    }
+    return selectedFile;
+  }, [reviewMode, selectedFile, showSessionNotice]);
+
+  /** Toggle reviewed state for the currently selected hunk. */
+  const toggleSelectedHunkReviewed = useCallback(() => {
+    const file = requireReviewModeAndFile();
+    if (!file) {
       return;
     }
-    if (!selectedFile.metadata.hunks[selectedHunkIndex]) {
+    if (!file.metadata.hunks[selectedHunkIndex]) {
       // Common path here: the selected file is a pure rename, mode change, or otherwise has zero
       // hunks — `v` has nothing to toggle. Surface the silent failure so users don't think the
       // key is broken; the file can still be marked whole-file-reviewed via `V`.
       showSessionNotice(
-        `${selectedFile.path} has no hunks to mark. Use V to mark the file reviewed.`,
+        `${file.path} has no hunks to mark. Use V to mark the file reviewed.`,
       );
       return;
     }
 
-    const totalHunks = selectedFile.metadata.hunks.length;
-    const reviewedBefore = computeFileReviewProgress(selectedFile, reviewedHunksRef.current).reviewed;
-    const change = mutateReviewedState(selectedFile, {
+    const totalHunks = file.metadata.hunks.length;
+    const reviewedBefore = computeFileReviewProgress(file, reviewedHunksRef.current).reviewed;
+    const change = mutateReviewedState(file, {
       mode: "toggle",
       hunkIndices: [selectedHunkIndex],
     });
     const wasMarked = change.reviewedHunkCount > reviewedBefore;
     showSessionNotice(
-      `${wasMarked ? "Marked" : "Unmarked"} hunk ${selectedHunkIndex + 1} of ${selectedFile.path} (${change.reviewedHunkCount}/${totalHunks} reviewed)`,
+      `${wasMarked ? "Marked" : "Unmarked"} hunk ${selectedHunkIndex + 1} of ${file.path} (${change.reviewedHunkCount}/${totalHunks} reviewed)`,
     );
     // When this flip crosses the fully-reviewed boundary, the section's height just changed
     // (collapsed/expanded). Anchor the viewport to the file's header so the user stays oriented
     // on the file they were just acting on instead of being stranded mid-document.
     if (change.fullyReviewedTransitioned) {
-      anchorViewportToFile(selectedFile.id);
+      anchorViewportToFile(file.id, selectedHunkIndex);
     }
-  }, [anchorViewportToFile, mutateReviewedState, reviewMode, selectedFile, selectedHunkIndex, showSessionNotice]);
+  }, [anchorViewportToFile, mutateReviewedState, requireReviewModeAndFile, selectedHunkIndex, showSessionNotice]);
 
   /** Toggle reviewed state for the currently selected file (every hunk). */
   const toggleSelectedFileReviewed = useCallback(() => {
-    if (!reviewMode) {
-      showSessionNotice("Review mode is off. Press Shift-R to enable.");
-      return;
-    }
-    if (!selectedFile) {
+    const file = requireReviewModeAndFile();
+    if (!file) {
       return;
     }
 
@@ -429,23 +446,24 @@ export function App({
     // value, so concurrent toggles (rapid keypresses, or an agent mutation between renders)
     // observe the latest world.
     const currentReviewed = reviewedHunksRef.current;
-    const allHunkIds = fileHunkIds(selectedFile);
+    const allHunkIds = fileHunkIds(file);
     const previouslyFullyReviewed =
       allHunkIds.length > 0 && allHunkIds.every((id) => currentReviewed.has(id));
     const targetReviewed = !previouslyFullyReviewed;
 
-    mutateReviewedState(selectedFile, { mode: "set", reviewed: targetReviewed });
+    mutateReviewedState(file, { mode: "set", reviewed: targetReviewed });
     showSessionNotice(
       targetReviewed
-        ? `Marked ${selectedFile.path} reviewed (${allHunkIds.length}/${allHunkIds.length})`
-        : `Unmarked ${selectedFile.path} (0/${allHunkIds.length} reviewed)`,
+        ? `Marked ${file.path} reviewed (${allHunkIds.length}/${allHunkIds.length})`
+        : `Unmarked ${file.path} (0/${allHunkIds.length} reviewed)`,
     );
     // V always changes the file's collapse state (marks → collapsed; unmarks → expanded), so
-    // always anchor back to the file's header for stable navigation.
+    // always anchor back to the file's header for stable navigation. Preserve the current hunk
+    // position so the user doesn't snap to hunk 0 after marking the whole file.
     if (allHunkIds.length > 0) {
-      anchorViewportToFile(selectedFile.id);
+      anchorViewportToFile(file.id, selectedHunkIndex);
     }
-  }, [anchorViewportToFile, mutateReviewedState, reviewMode, selectedFile, showSessionNotice]);
+  }, [anchorViewportToFile, mutateReviewedState, requireReviewModeAndFile, selectedHunkIndex, showSessionNotice]);
 
   /** Apply a daemon-driven reviewed-state change against the live changeset. */
   const setReviewedFromAgent = useCallback(
@@ -478,6 +496,14 @@ export function App({
         hunkIndices,
       });
 
+      // Mirror the keyboard path: when an agent mutation crosses the fully-reviewed boundary on
+      // the currently-viewed file, the section's height just changed and the viewport will be
+      // stranded inside whatever file slid under the old scrollTop. Anchor only when the change
+      // is to the active file — agent ops on a non-active file are background work.
+      if (change.fullyReviewedTransitioned && file.id === selectedFile?.id) {
+        anchorViewportToFile(file.id, selectedHunkIndex);
+      }
+
       return {
         fileId: file.id,
         filePath: file.path,
@@ -488,19 +514,16 @@ export function App({
         fileFullyReviewed: change.fullyReviewed,
       };
     },
-    [bootstrap.changeset.files, mutateReviewedState],
+    [anchorViewportToFile, bootstrap.changeset.files, mutateReviewedState, selectedFile?.id, selectedHunkIndex],
   );
 
   /** Toggle collapse state for the currently selected file, independent of review state. */
   const toggleSelectedFileCollapsed = useCallback(() => {
-    if (!reviewMode) {
-      showSessionNotice("Review mode is off. Press Shift-R to enable.");
+    const file = requireReviewModeAndFile();
+    if (!file) {
       return;
     }
-    if (!selectedFile) {
-      return;
-    }
-    const fileId = selectedFile.id;
+    const fileId = file.id;
     const wasCollapsed = collapsedFilesRef.current.has(fileId);
     const next = new Set(collapsedFilesRef.current);
     if (wasCollapsed) {
@@ -510,13 +533,12 @@ export function App({
     }
     collapsedFilesRef.current = next;
     setCollapsedFiles(next);
-    showSessionNotice(
-      wasCollapsed ? `Expanded ${selectedFile.path}` : `Collapsed ${selectedFile.path}`,
-    );
+    showSessionNotice(wasCollapsed ? `Expanded ${file.path}` : `Collapsed ${file.path}`);
     // Anchor the viewport to the file we just toggled — otherwise the section's height change
-    // strands the user inside whatever file moves under the old scroll position.
-    anchorViewportToFile(fileId);
-  }, [anchorViewportToFile, reviewMode, selectedFile, showSessionNotice]);
+    // strands the user inside whatever file moves under the old scroll position. Preserve the
+    // hunk position so collapse-then-expand doesn't snap the user away from where they were.
+    anchorViewportToFile(fileId, selectedHunkIndex);
+  }, [anchorViewportToFile, requireReviewModeAndFile, selectedHunkIndex, showSessionNotice]);
 
   // Auto-uncollapse only when focus crosses INTO a previously-collapsed file via *explicit*
   // navigation (`[`/`]`/`,`/sidebar click/agent). Three things must agree:
@@ -526,9 +548,11 @@ export function App({
   //      sync, which uses `preserveViewport: true` and does NOT bump either),
   //   3) the new file is actually collapsed — otherwise we no-op so other listeners aren't
   //      perturbed.
-  // Without rule (2), scrolling past a collapsed file would expand it as soon as the
-  // viewport-centered cursor brushed across the placeholder. `useLayoutEffect` commits the
-  // uncollapse before paint, so cross-file navigation never shows a placeholder flash.
+  // The effect also bails entirely when review mode is off so the underlying `collapsedFiles`
+  // state is preserved verbatim across mode toggles — review mode is documented as "just a UI
+  // switch" and would not behave like one if navigation silently mutated tracking state behind
+  // the mask. `useLayoutEffect` commits the uncollapse before paint, so cross-file navigation
+  // never shows a placeholder flash.
   const previousSelectedFileIdRef = useRef<string | undefined>(selectedFile?.id);
   const previousRevealRequestIdRef = useRef<number>(review.selectedHunkRevealRequestId);
   const previousTopAlignRequestIdRef = useRef<number>(review.selectedFileTopAlignRequestId);
@@ -544,7 +568,7 @@ export function App({
     previousRevealRequestIdRef.current = currentReveal;
     previousTopAlignRequestIdRef.current = currentTopAlign;
 
-    if (!currentId || currentId === previousId) {
+    if (!reviewMode || !currentId || currentId === previousId) {
       return;
     }
     const explicitlyNavigated =
@@ -561,6 +585,7 @@ export function App({
       return next;
     });
   }, [
+    reviewMode,
     selectedFile?.id,
     review.selectedHunkRevealRequestId,
     review.selectedFileTopAlignRequestId,
@@ -1370,6 +1395,18 @@ export function App({
               }}
               onSelectHunk={(fileId, hunkIndex) => {
                 focusFiles();
+                // Clicking a dot in the sidebar strip is an explicit "show me this hunk"
+                // intent. The auto-uncollapse useLayoutEffect only fires when the file id
+                // actually changes, so clicking a dot on the *currently selected* collapsed
+                // file would bump the reveal request and then bail — leaving the placeholder
+                // up and the user wondering why nothing happened. Uncollapse the target
+                // directly so the click always lands on visible content.
+                if (collapsedFilesRef.current.has(fileId)) {
+                  const next = new Set(collapsedFilesRef.current);
+                  next.delete(fileId);
+                  collapsedFilesRef.current = next;
+                  setCollapsedFiles(next);
+                }
                 review.selectHunk(fileId, hunkIndex);
               }}
             />

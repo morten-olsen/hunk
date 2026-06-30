@@ -136,22 +136,24 @@ describe("findViewportCenteredHunkTarget", () => {
 
 describe("computeViewportCursorRow", () => {
   test("rides the top of the viewport so the first content row is reachable", () => {
+    // At scrollTop=0 the cursor sits at the very top of the content; the very first hunk must be
+    // selectable just by scrolling to the top.
     expect(computeViewportCursorRow(0, 30, 200)).toBe(0);
-    expect(computeViewportCursorRow(5, 30, 200)).toBe(10);
   });
 
   test("rides the bottom of the viewport so the last content row is reachable", () => {
-    // scrollTop = 170 is the maximum scrollTop (total 200, viewport 30); the cursor must reach the
-    // very last content row (199) there or the last hunks would be unreachable.
+    // At max scrollTop the cursor reaches the final content row (199); without this the last
+    // hunks can never be the centered selection target.
     expect(computeViewportCursorRow(170, 30, 200)).toBe(199);
-    // Just before the maximum scroll, the cursor offset within the view grows faster than
-    // scrollTop so the formula can sweep the trailing rows from a smaller scrollTop range.
-    expect(computeViewportCursorRow(165, 30, 200)).toBe(189);
   });
 
-  test("stays centered in the comfortable middle", () => {
+  test("places the cursor near the viewport midpoint at the midpoint scroll position", () => {
+    // Linear interpolation: at scrollTop = maxScrollTop / 2 the cursor offset within the view is
+    // approximately halfViewport, giving the user the familiar "centered" feel through the bulk
+    // of the document.
     const halfViewport = Math.floor(29 / 2);
-    expect(computeViewportCursorRow(100, 30, 200)).toBe(100 + halfViewport);
+    const offset = computeViewportCursorRow(85, 30, 200) - 85;
+    expect(Math.abs(offset - halfViewport)).toBeLessThanOrEqual(1);
   });
 
   test("returns scrollTop when the entire content fits inside the viewport", () => {
@@ -165,6 +167,28 @@ describe("computeViewportCursorRow", () => {
       const row = computeViewportCursorRow(scrollTop, 30, 230);
       expect(row).toBeGreaterThanOrEqual(previous);
       previous = row;
+    }
+  });
+
+  test("content rows are reached densely, with no large gaps between selectable rows", () => {
+    // Pigeonhole prevents hitting every row when (maxScrollTop + 1) < totalContentHeight, but the
+    // linear-interpolation formula must reach the absolute endpoints and never skip more than one
+    // row between reached rows — that's the guarantee `findNearestHunkIndexAtBodyOffset` relies
+    // on so every hunk remains selectable.
+    const viewportHeight = 30;
+    const totalContentHeight = 200;
+    const maxScrollTop = totalContentHeight - viewportHeight;
+    const reached = new Set<number>();
+    for (let scrollTop = 0; scrollTop <= maxScrollTop; scrollTop += 1) {
+      reached.add(computeViewportCursorRow(scrollTop, viewportHeight, totalContentHeight));
+    }
+    expect(reached.has(0)).toBe(true);
+    expect(reached.has(totalContentHeight - 1)).toBe(true);
+    // We reach one row per scrollTop step; collisions from rounding are bounded by viewportHeight.
+    expect(reached.size).toBeGreaterThanOrEqual(maxScrollTop - viewportHeight);
+    const sorted = Array.from(reached).sort((a, b) => a - b);
+    for (let index = 1; index < sorted.length; index += 1) {
+      expect(sorted[index]! - sorted[index - 1]!).toBeLessThanOrEqual(2);
     }
   });
 });

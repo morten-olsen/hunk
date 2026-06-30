@@ -80,8 +80,12 @@ describe("fileIdFromHunkId", () => {
     expect(fileIdFromHunkId("diff-hunk:src/file.ts:2")).toBe("src/file.ts");
   });
 
-  test("returns the raw input when the id has no recognisable prefix", () => {
-    expect(fileIdFromHunkId("plain-id")).toBe("plain-id");
+  test("returns null when the id has no recognisable prefix so callers can route by intent", () => {
+    expect(fileIdFromHunkId("plain-id")).toBeNull();
+  });
+
+  test("returns null when the prefixed input lacks a trailing hunk-index segment", () => {
+    expect(fileIdFromHunkId("diff-hunk:src/file.ts")).toBeNull();
   });
 
   test("preserves embedded colons inside the file portion", () => {
